@@ -105,3 +105,15 @@ export function buildLayout(orientation) {
   }
   return items;
 }
+
+/**
+ * Where chips sit on a betting position. Inside bets use the exact anchor; wide outside
+ * bets (dozens, even-money) put chips toward one end so the printed label stays readable.
+ */
+export function chipAnchor(item) {
+  if (item.kind !== 'outside') return item.anchor;
+  const { x, y, w, h } = item.rect;
+  if (w >= 1.9 * h) return { x: x + w * 0.84, y: y + h / 2 };
+  if (h >= 1.9 * w) return { x: x + w / 2, y: y + h * 0.84 };
+  return item.anchor;
+}
