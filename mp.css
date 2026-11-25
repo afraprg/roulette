@@ -138,3 +138,27 @@ body.moving .board .bet { cursor: copy; }
   .ready-btn { min-width: 0; flex: 1; height: 56px; }
   .actions #ready-btn { width: auto; flex-direction: row; font-size: 14px; }
 }
+
+/* Out of chips, totals, restart */
+.topup { display: flex; flex-direction: column; gap: 12px; border-color: #6E5A24; background: #221D0E; }
+.topup .sheet-handle { display: none; }
+.topup-title { font-size: 18px; }
+.topup-text { margin: 0; color: #C2CAC5; font-size: 14px; }
+.topup-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.topup-stats strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.topup-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.topup-actions .btn-lg { flex: 1 1 220px; }
+.player-received { font-size: 11px; color: var(--muted); }
+.settings-row { justify-content: space-between; width: 100%; padding: 6px 0; }
+.switch-text.left { text-align: left; }
+.danger-zone { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; border: 1px solid #6B3034; background: #241315; }
+.danger-zone .btn { align-self: flex-start; }
+.btn-danger { background: var(--lose); color: #2A0E10; border: 0; font-weight: 700; }
+@media (max-width: 760px) {
+  .topup { position: fixed; left: 0; right: 0; bottom: 0; z-index: 58; margin: 0; border-radius: 22px 22px 0 0; padding: 12px 18px 24px; box-shadow: 0 -12px 32px rgba(0,0,0,.5); background: var(--surface); border: 1px solid var(--border-2); }
+  .topup .sheet-handle { display: block; align-self: center; width: 40px; height: 4px; border-radius: 2px; background: #3A4842; }
+  .topup-title { font-family: "Playfair Display", Georgia, serif; font-size: 24px; }
+  .topup-actions { flex-direction: column; }
+  .topup-actions .btn { width: 100%; height: 52px; flex: none; }
+  .actions #topup-open { flex: 1; height: 56px; width: auto; font-size: 13px; }
+}

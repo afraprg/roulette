@@ -37,6 +37,8 @@ let joining = false;
 // Chips shown at once while the server confirms them (slow mobile connections).
 let pending = [];
 let pendingSeq = 0;
+let topupDismissed = false; // "Just watch for now"
+let lastEventSeq = null; // table announcements already shown
 const mq = matchMedia('(max-width: 760px)');
 // The browser fires 'contextmenu' after a touch long-press too; only a real right-click removes.
 let lastPointerType = 'mouse';
@@ -50,6 +52,8 @@ const conn = createConnection({
     const first = !S;
     S = m;
     pending = pending.filter((p) => p.until === undefined || m.version < p.until);
+    announceEvents(m);
+    if (!m.me?.outOfChips) topupDismissed = false;
     if (first || $('table').hidden) showTable();
     render();
   },
@@ -169,6 +173,28 @@ $('join-form').addEventListener('submit', (e) => {
   joining = true;
   conn.setHello({ type: 'join', key: randomId(16), invite, name }); // the key makes a retried join reuse the same seat
 });
+
+/** Shows table announcements (top-ups, restarts) once, to everyone. */
+function announceEvents(m) {
+  const evs = m.events ?? [];
+  const max = evs.reduce((a, e) => Math.max(a, e.seq), 0);
+  if (lastEventSeq === null) { lastEventSeq = max; return; } // don't replay history on join
+  for (const e of evs) {
+    if (e.seq <= lastEventSeq) continue;
+    const you = e.player === m.you;
+    if (e.type === 'topUp') {
+      const n = e.count;
+      const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
+      const nth = n === 1 ? '' : ` (${n}${suffix} time)`;
+      toast(you ? `You took €${e.amount} more chips${nth}.` : `${e.name} took €${e.amount} more chips${nth}.`, 3500);
+    } else if (e.type === 'restart') {
+      pending = [];
+      closeInspector?.();
+      toast(you ? 'You restarted the table — everyone has €100 again.' : `${e.name} restarted the table — everyone has €100 again.`, 4500);
+    }
+  }
+  lastEventSeq = Math.max(lastEventSeq, max);
+}
 
 // ---------------------------------------------------------------- helpers over state
 
@@ -456,6 +482,24 @@ function render() {
   $('my-delta').textContent = res && res.roundId === S.round.id && res.net ? signed(res.net) : '';
   $('my-delta').className = `delta ${res?.net > 0 ? 'pos' : 'neg'}`;
   $('settings-btn').hidden = !isHost();
+  const myTotal = m.balance + m.onTable - m.received;
+  $('my-result').textContent = signed(myTotal);
+  $('my-result').className = `stat-value ${myTotal > 0 ? 'pos' : myTotal < 0 ? 'neg' : ''}`;
+  const out = Boolean(S.me.outOfChips);
+  const allowed = S.room.settings.allowTopUps !== false;
+  $('topup').hidden = !out || topupDismissed;
+  $('topup-open').hidden = !(out && allowed && topupDismissed);
+  if (out) {
+    $('topup-title').textContent = 'You’re out of chips';
+    $('topup-text').textContent = allowed
+      ? 'Take another €100 in virtual chips and keep playing at this table. Your seat and colour stay the same.'
+      : 'The host has turned off extra chips at this table. You can keep watching, or ask the host to restart the table.';
+    $('topup-btn').hidden = !allowed;
+    $('tu-now').textContent = euro(m.balance + m.onTable);
+    $('tu-received').textContent = euro(m.received);
+    $('tu-result').textContent = signed(myTotal);
+    $('tu-result').className = myTotal > 0 ? 'pos' : myTotal < 0 ? 'neg' : '';
+  }
 
   // Players
   const readyable = S.players.filter((p) => p.connected && !p.waiting);
@@ -477,17 +521,23 @@ function render() {
     st.className = 'player-status';
     if (!p.connected) { st.textContent = 'Reconnecting… seat kept'; st.classList.add('warn'); }
     else if (p.waiting) { st.textContent = 'Joins next round'; st.classList.add('warn'); }
-    else if (phase === 'result' && p.result) { st.textContent = p.result.net > 0 ? 'Won' : p.result.net < 0 ? 'Lost' : (p.result.staked ? 'Even' : 'No bets'); st.classList.add(p.result.net > 0 ? 'pos' : p.result.net < 0 ? 'neg' : 'muted'); }
+    else if (phase === 'result' && p.result) { st.textContent = p.result.net > 0 ? `Won ${signed(p.result.net)}` : p.result.net < 0 ? `Lost ${euro(-p.result.net)}` : (p.result.staked ? 'Even' : 'No bets'); st.classList.add(p.result.net > 0 ? 'pos' : p.result.net < 0 ? 'neg' : 'muted'); }
+    else if (p.balance < 1 && !p.onTable) { st.textContent = 'Out of chips'; st.classList.add('warn'); }
     else if (p.ready && phase === 'betting') { st.textContent = 'Ready'; st.classList.add('pos'); }
     else st.textContent = phase === 'betting' ? 'Betting' : 'Watching the wheel';
-    mid.append(nm, st);
+    const rec = document.createElement('span');
+    rec.className = 'player-received';
+    rec.textContent = `received ${euro(p.received)}${p.topUps ? ` · ${p.topUps} top-up${p.topUps > 1 ? 's' : ''}` : ''}`;
+    mid.append(nm, st, rec);
     const right = document.createElement('div');
     right.className = 'player-right';
     const bal = document.createElement('strong');
     bal.textContent = euro(p.balance);
     const sub = document.createElement('span');
-    if (phase === 'result' && p.result && p.result.staked) { sub.textContent = signed(p.result.net); sub.className = p.result.net >= 0 ? 'pos' : 'neg'; }
-    else { sub.textContent = p.onTable ? `${euro(p.onTable)} on table` : ''; sub.className = 'muted'; }
+    // Cumulative result (chips now − received); the round's own result shows in the status line.
+    sub.textContent = `result ${signed(p.total)}`;
+    sub.className = p.total > 0 ? 'pos' : p.total < 0 ? 'neg' : 'muted';
+    sub.title = p.onTable ? `${euro(p.onTable)} on table` : '';
     right.append(bal, sub);
     li.append(av, mid, right);
     return li;
@@ -980,6 +1030,22 @@ $('undo-btn').addEventListener('click', async () => { const r = await act('undo'
 $('clear-btn').addEventListener('click', async () => { const r = await act('clear'); if (r.ok) toast(`Cleared your bets: ${euro(r.removed)} back to your balance.`); });
 $('repeat-btn').addEventListener('click', () => act('repeat'));
 $('ready-btn').addEventListener('click', () => act('ready', { on: !S.me.ready }));
+$('topup-btn').addEventListener('click', async () => {
+  const r = await act('topUp');
+  if (r.ok) { topupDismissed = false; render(); }
+});
+$('topup-later').addEventListener('click', () => { topupDismissed = true; render(); });
+$('topup-open').addEventListener('click', () => { topupDismissed = false; render(); });
+$('restart-open').addEventListener('click', () => {
+  $('restart-text').textContent = `Everyone (${S.players.length} player${S.players.length === 1 ? '' : 's'}) goes back to €100, chips on the table return to their owners, and totals and history are cleared. This can’t be undone.`;
+  $('restart-dialog').showModal();
+});
+$('restart-dialog').addEventListener('close', async () => {
+  if ($('restart-dialog').returnValue !== 'restart') return;
+  $('settings-dialog').close('cancel');
+  const r = await act('restart');
+  if (!r.ok && r.code === 'bets-closed') toast('Restart while betting is open — not during a spin.');
+});
 $('start-btn').addEventListener('click', () => act('start'));
 $('spin-btn').addEventListener('click', () => act('start'));
 $('ride-switch').addEventListener('change', (e) => act('ride', { on: e.target.checked }));
@@ -1009,11 +1075,12 @@ $('settings-btn').addEventListener('click', () => {
   for (const r of document.querySelectorAll('[name="s-mode"]')) r.checked = r.value === s.mode;
   $('s-seconds').value = String(s.bettingSeconds);
   $('s-max').value = String(s.maxPlayers);
+  $('s-topups').checked = s.allowTopUps !== false;
   $('settings-dialog').showModal();
 });
 $('settings-dialog').addEventListener('close', async () => {
   if ($('settings-dialog').returnValue !== 'save') return;
-  const r = await act('settings', { settings: { mode: document.querySelector('[name="s-mode"]:checked').value, bettingSeconds: Number($('s-seconds').value), maxPlayers: Number($('s-max').value) } });
+  const r = await act('settings', { settings: { mode: document.querySelector('[name="s-mode"]:checked').value, bettingSeconds: Number($('s-seconds').value), maxPlayers: Number($('s-max').value), allowTopUps: $('s-topups').checked } });
   if (r.ok) toast('Table settings saved.');
 });
 $('leave-btn').addEventListener('click', () => {

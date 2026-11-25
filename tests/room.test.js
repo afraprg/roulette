@@ -271,3 +271,60 @@ test('random play by 10 players keeps every balance conserved', () => {
     assert.equal(room.check(), null, `round ${round}`);
   }
 });
+
+test('out of chips: a top-up adds €100, counts as received, keeps the result honest, and is announced', () => {
+  const { room, clock, players: [a, b], act } = table({ outcome: 1 });
+  assert.equal(act(a, { type: 'topUp' }).code, 'not-empty', 'not while you still have chips');
+  act(a, { type: 'place', bet: 'straight:0', value: 50 });
+  act(a, { type: 'place', bet: 'straight:0', value: 50 });
+  assert.equal(act(a, { type: 'topUp' }).code, 'not-empty', 'not while chips are on the table');
+  clock.advance(20_000 + TIMES.SPIN_MS);
+  assert.equal(a.balance, 0);
+  assert.ok(room.snapshot(a.id).me.outOfChips);
+  const r = act(a, { type: 'topUp' }); // allowed in any phase once you have nothing
+  assert.ok(r.ok);
+  assert.equal(a.balance, 100);
+  const snap = room.snapshot(b.id);
+  const pa = snap.players.find((p) => p.id === a.id);
+  assert.equal(pa.received, 200);
+  assert.equal(pa.topUps, 1);
+  assert.equal(pa.total, -100, 'result = chips now − received');
+  assert.equal(snap.events.at(-1).type, 'topUp');
+  assert.equal(snap.events.at(-1).name, a.name);
+  assert.equal(room.check(), null);
+});
+
+test('the host can switch top-ups off', () => {
+  const { room, players: [h, p], act } = table();
+  assert.equal(act(p, { type: 'settings', settings: { allowTopUps: false } }).code, 'not-host');
+  assert.ok(act(h, { type: 'settings', settings: { allowTopUps: false } }).ok);
+  p.balance = 0;
+  p.totalNet = -100; // keep the books consistent for this setup
+  assert.equal(act(p, { type: 'topUp' }).code, 'no-top-ups');
+  assert.equal(room.settings.allowTopUps, false);
+  assert.throws(() => new Room({ hostName: 'H', settings: { allowTopUps: 'yes' } }), /on or off/);
+});
+
+test('host restart: chips back, everyone to €100, totals and history cleared, stale actions refused', () => {
+  const { room, clock, players: [h, p], act } = table({ outcome: 7 });
+  act(p, { type: 'place', bet: 'straight:7', value: 10 });
+  clock.advance(20_000 + TIMES.SPIN_MS + TIMES.RESULT_MS);
+  assert.equal(p.balance, 90 + 350);
+  act(p, { type: 'place', bet: 'red', value: 25 });
+  assert.equal(act(p, { type: 'restart' }).code, 'not-host');
+  const oldRound = room.round.id;
+  assert.ok(act(h, { type: 'restart' }).ok);
+  for (const x of [h, p]) {
+    assert.equal(x.balance, 100);
+    assert.equal(x.received, 100);
+    assert.equal(x.totalNet, 0);
+  }
+  assert.equal(room.chips.size, 0);
+  assert.deepEqual(room.history, []);
+  assert.ok(room.round.id > oldRound && room.round.phase === 'betting');
+  assert.equal(room.handle(p.id, { actionId: 'late', round: oldRound, type: 'place', bet: 'red', value: 5 }).code, 'stale');
+  assert.equal(room.snapshot(p.id).events.at(-1).type, 'restart');
+  assert.equal(room.check(), null);
+  clock.advance(20_000);
+  assert.equal(act(h, { type: 'restart' }).code, 'bets-closed', 'never during a spin');
+});

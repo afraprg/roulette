@@ -1,8 +1,8 @@
 [
   {
-    "browser": "chromium",
-    "checks": 40,
+    "browser": "webkit",
+    "checks": 48,
     "failures": [],
-    "version": "159.0.8154.6"
+    "version": "27.2"
   }
 ]

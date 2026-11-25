@@ -18,6 +18,7 @@ import { CHIP_VALUES } from '../src/game.js';
 import { colorOf } from '../src/wheel.js';
 
 export const START_BALANCE = 100;
+export const TOP_UP = 100; // "Get €100 more chips" (virtual, no value outside the game)
 export const LIMITS = Object.freeze({
   MAX_PLAYERS: 10,
   MIN_BET_SECONDS: 10,
@@ -26,6 +27,7 @@ export const LIMITS = Object.freeze({
   MAX_CHIPS_PER_PLAYER: 150, // bounds snapshot size (10 players × 150 chips ≈ 90 KB)
   ACTION_MEMORY: 400,
   HISTORY: 50,
+  EVENTS: 20,
 });
 export const TIMES = Object.freeze({
   SPIN_MS: 5_000, // ball launch + drop, the same on every screen
@@ -68,8 +70,12 @@ export function cleanName(raw) {
   return name;
 }
 
-export function cleanSettings(s = {}, current = { mode: 'live', bettingSeconds: 20, maxPlayers: 10 }) {
-  const out = { ...current };
+export function cleanSettings(s = {}, current = { mode: 'live', bettingSeconds: 20, maxPlayers: 10, allowTopUps: true }) {
+  const out = { allowTopUps: true, ...current };
+  if (s.allowTopUps !== undefined) {
+    if (typeof s.allowTopUps !== 'boolean') throw new RoomError('bad-settings', 'Top-ups must be on or off.');
+    out.allowTopUps = s.allowTopUps;
+  }
   if (s.mode !== undefined) {
     if (s.mode !== 'live' && s.mode !== 'manual') throw new RoomError('bad-settings', 'Mode must be live or manual.');
     out.mode = s.mode;
@@ -113,6 +119,8 @@ export class Room {
     this.chipSeq = 0;
     this.version = 0;
     this.history = [];
+    this.events = []; // recent table announcements: top-ups, restarts
+    this.eventSeq = 0;
     this.roundNo = 0;
     this.round = null;
     this.timer = null;
@@ -140,6 +148,7 @@ export class Room {
     const p = {
       id, name, token, colorIndex, joinedAt: this.clock.now(), joinSeq: this.players.size,
       balance: START_BALANCE, totalNet: 0, connected: false, lastSeen: this.clock.now(),
+      received: START_BALANCE, topUps: 0, // chips received (start + top-ups), kept apart from the result
       ready: false, ride: true,
       // Joining while the ball is in play: seated from the next betting round.
       waiting: !bettingOpen,
@@ -512,6 +521,29 @@ export class Room {
         }
         return {};
       }
+      case 'topUp': {
+        // Out of chips: nothing in hand and nothing on the table.
+        if (!this.settings.allowTopUps) throw new RoomError('no-top-ups', 'The host has turned off extra chips at this table.');
+        if (p.balance >= 1 || this.onTable(p) > 0) throw new RoomError('not-empty', 'You can take more chips when you have run out.');
+        p.balance += TOP_UP;
+        p.received += TOP_UP;
+        p.topUps += 1;
+        this.announce({ type: 'topUp', player: p.id, name: p.name, count: p.topUps, amount: TOP_UP });
+        return { balance: p.balance };
+      }
+      case 'restart': {
+        // Host resets the whole table: chips back to owners, everyone to €100, totals and history cleared.
+        this.requireHost(p);
+        if (this.round.phase !== 'betting' || msg.round !== this.round.id) throw new RoomError('bets-closed', 'Restart while betting is open.');
+        this.chips.clear();
+        for (const x of this.players.values()) {
+          Object.assign(x, { balance: START_BALANCE, received: START_BALANCE, topUps: 0, totalNet: 0, ready: false, groups: [], lastRoundChips: [], lastResult: null });
+        }
+        this.history = [];
+        this.announce({ type: 'restart', player: p.id, name: p.name });
+        this.startBetting(); // a new round id: anything sent before the restart is stale
+        return {};
+      }
       case 'leave': {
         if (this.round.phase === 'betting') {
           this.refundAll(p);
@@ -530,6 +562,10 @@ export class Room {
 
   // ---------------------------------------------------------------- views
 
+  announce(e) {
+    this.events = [...this.events, { ...e, seq: ++this.eventSeq, at: this.clock.now() }].slice(-LIMITS.EVENTS);
+  }
+
   changed() {
     this.version += 1;
     this.onChange(this);
@@ -543,6 +579,7 @@ export class Room {
     const players = [...this.players.values()].filter((p) => !p.left).sort((a, b) => a.joinSeq - b.joinSeq).map((p) => ({
       id: p.id, name: p.name, color: PALETTE[p.colorIndex].color, fg: PALETTE[p.colorIndex].fg, colorName: PALETTE[p.colorIndex].name,
       balance: p.balance, onTable: this.onTable(p), connected: p.connected, ready: p.ready, waiting: p.waiting,
+      received: p.received, topUps: p.topUps, total: p.balance + this.onTable(p) - p.received,
       host: p.id === this.hostId,
       result: this.round.phase === 'result' && p.lastResult?.roundId === this.round.id ? { net: p.lastResult.net, staked: p.lastResult.totalStake } : null,
     }));
@@ -564,10 +601,13 @@ export class Room {
         outcomeColor: showOutcome ? colorOf(this.round.outcome) : null,
       },
       history: this.history,
+      events: this.events,
       players,
       chips: [...this.chips.values()].map((c) => ({ id: c.id, owner: c.owner, bet: c.bet, value: c.value, seq: c.seq })),
       me: me ? {
         ride: me.ride, ready: me.ready, waiting: me.waiting, balance: me.balance,
+        received: me.received, topUps: me.topUps,
+        outOfChips: me.balance < 1 && this.onTable(me) === 0,
         lastResult: me.lastResult,
         canUndo: me.groups.some((g) => g.some((id) => this.chips.get(id)?.owner === me.id)),
         lastRoundChips: me.lastRoundChips,
@@ -593,7 +633,8 @@ export class Room {
   check() {
     for (const p of this.players.values()) {
       if (p.balance < 0) return `${p.name}: negative balance`;
-      if (p.balance + this.onTable(p) !== START_BALANCE + p.totalNet) return `${p.name}: money not conserved`;
+      if (p.balance + this.onTable(p) !== p.received + p.totalNet) return `${p.name}: money not conserved`;
+      if (p.received !== START_BALANCE + p.topUps * TOP_UP) return `${p.name}: received total wrong`;
     }
     for (const c of this.chips.values()) {
       if (!this.players.has(c.owner)) return `orphan chip ${c.id}`;

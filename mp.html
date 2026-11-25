@@ -84,6 +84,7 @@
         </button>
         <div class="stat"><span class="stat-label">My balance</span><span class="stat-value"><span id="my-balance">€100</span> <span id="my-delta" class="delta"></span></span></div>
         <div class="stat"><span class="stat-label">My bets</span><span class="stat-value" id="my-table">€0</span></div>
+        <div class="stat hide-sm" title="Chips now (balance + on table) minus chips received"><span class="stat-label">My result</span><span class="stat-value" id="my-result">€0</span></div>
         <button type="button" id="settings-btn" class="btn btn-ghost" aria-label="Table settings" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         </button>
@@ -118,6 +119,22 @@
       </aside>
 
       <main class="main">
+        <section class="card topup" id="topup" role="dialog" aria-labelledby="topup-title" hidden>
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <strong id="topup-title" class="topup-title">You’re out of chips</strong>
+          <p id="topup-text" class="topup-text">Take another €100 in virtual chips and keep playing at this table. Your seat and colour stay the same.</p>
+          <div class="topup-stats">
+            <div><span class="stat-label">Chips now</span><strong id="tu-now">€0</strong></div>
+            <div><span class="stat-label">Received</span><strong id="tu-received">€100</strong></div>
+            <div><span class="stat-label">Result</span><strong id="tu-result">€0</strong></div>
+          </div>
+          <div class="topup-actions">
+            <button type="button" id="topup-btn" class="btn btn-gold btn-lg">Get €100 more chips</button>
+            <button type="button" id="topup-later" class="btn btn-dark">Just watch for now</button>
+          </div>
+          <p class="muted small">Virtual chips only — no real money, no prizes. The table sees when you take more chips.</p>
+        </section>
+
         <section class="card countdown" aria-live="polite">
           <div class="countdown-main">
             <div class="countdown-top"><strong id="cd-title">Place your bets</strong><span id="cd-time" class="cd-time"></span></div>
@@ -181,6 +198,7 @@
         <button type="button" id="clear-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Clear mine</span></button>
         <button type="button" id="repeat-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Repeat</span></button>
         <button type="button" id="ready-btn" class="btn ready-btn" aria-pressed="false">I’m ready</button>
+        <button type="button" id="topup-open" class="btn btn-gold" hidden>Get €100 chips</button>
       </div>
       <div id="dropzone" class="dropzone" hidden aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
@@ -217,8 +235,22 @@
         <label class="field"><span class="field-label">Betting time (s)</span><input id="s-seconds" class="text-input" type="number" min="10" max="60" step="1"></label>
         <label class="field"><span class="field-label">Max players</span><input id="s-max" class="text-input" type="number" min="2" max="10" step="1"></label>
       </div>
+      <label class="switch-row settings-row"><span class="switch-text left"><span class="switch-title">Allow “Get €100 more chips”</span><span class="muted small">Players who run out can take more virtual chips</span></span><input type="checkbox" role="switch" id="s-topups" class="switch"></label>
+      <div class="danger-zone">
+        <strong>Restart the table</strong>
+        <span class="muted small">Everyone goes back to €100. Chips on the table return to their owners first; received and result totals and the number history are cleared. Players stay seated.</span>
+        <button type="button" id="restart-open" class="btn btn-danger-outline">Restart table…</button>
+      </div>
       <p class="muted small">Changes apply while betting is open.</p>
       <div class="dialog-actions"><button value="cancel" class="btn btn-dark">Cancel</button><button value="save" class="btn btn-gold">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="restart-dialog" class="dialog" aria-labelledby="restart-title">
+    <form method="dialog" class="stack-12">
+      <h2 id="restart-title">Restart for all players?</h2>
+      <p class="muted" id="restart-text">Everyone goes back to €100 and the history is cleared. This can’t be undone.</p>
+      <div class="dialog-actions"><button value="cancel" class="btn btn-dark">Cancel</button><button value="restart" class="btn btn-danger">Restart table</button></div>
     </form>
   </dialog>
 
