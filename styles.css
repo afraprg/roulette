@@ -302,7 +302,30 @@ a { color: inherit; }
   background: linear-gradient(180deg, rgba(16, 21, 24, 0.84), rgba(8, 10, 12, 0.97)); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: 0 -20px 44px rgba(0, 0, 0, 0.5); }
 .dock::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(216, 178, 90, 0.7) 20%, rgba(243, 220, 154, 0.9) 50%, rgba(216, 178, 90, 0.7) 80%, transparent); }
-.dock-inner { max-width: 1600px; margin: 0 auto; height: var(--dock-h); padding: 0 var(--pad); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 22px; }
+.dock-inner { max-width: 1600px; margin: 0 auto; height: var(--dock-h); padding: 0 var(--pad); display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 22px; }
+
+/* Chip tray: the balance as stacks of chips on a wooden rail (see src/ui/tray.js). */
+.tray { --pc: #B81D2A; --pfg: #F7EBDD; display: flex; align-items: flex-end; gap: 12px; flex: none; }
+.tray-text { display: flex; flex-direction: column; gap: 3px; padding-bottom: 6px; }
+.tray-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.tray-amount { font: 700 21px/1 var(--font-display); color: var(--gold-hi); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.tray-rail { --stack-h: 44px; --stack-w: 15px; position: relative; display: flex; align-items: flex-end; gap: 4px; min-width: 52px; height: calc(var(--stack-h) + 12px); padding: 0 7px 7px; }
+.tray-rail::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; border-radius: 3px;
+  background: linear-gradient(180deg, #6B4524, #3A2412 60%, #1E1209); box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.25), 0 3px 6px rgba(0, 0, 0, 0.5); }
+.tray-rail[data-empty="true"]::before { content: "Empty"; position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 11px; color: var(--muted); }
+/* A stack seen from the side: coloured chip edges with pale inserts, light from the left. */
+.tray-stack { position: relative; z-index: 1; width: var(--stack-w); height: calc(var(--stack-h) * var(--fill)); border-radius: 3px 3px 2px 2px;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.3)),
+    repeating-linear-gradient(0deg, var(--pc) 0 3.4px, rgba(0, 0, 0, 0.55) 3.4px 4.4px),
+    repeating-linear-gradient(90deg, transparent 0 4px, var(--pfg) 4px 7px, transparent 7px 11px);
+  background-blend-mode: normal, normal, overlay;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 2px 0 3px rgba(0, 0, 0, 0.35);
+  transition: height 0.5s var(--ease); }
+.tray-stack::before { content: ""; position: absolute; left: -1px; right: -1px; top: -2px; height: 4px; border-radius: 50%; background: var(--pc); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+/* How many of the selected chip you can still place, under it. */
+.rack-chip[aria-pressed="true"][data-count]::after { content: "×" attr(data-count); position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); padding: 1px 8px; border-radius: 999px;
+  font: 700 11.5px/1.45 var(--font-ui); color: var(--gold-hi); background: rgba(5, 7, 8, 0.85); border: 1px solid rgba(216, 178, 90, 0.5); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rack { display: flex; gap: 14px; align-items: center; }
 .rack-chip { width: 58px; height: 58px; border: 0; padding: 0; font-size: 14px; position: relative;
   box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.4), inset 0 2px 1px rgba(255, 255, 255, 0.35), 0 3px 0 var(--side), 0 4px 0 rgba(0, 0, 0, 0.6), 0 10px 14px rgba(0, 0, 0, 0.5);
@@ -396,6 +419,12 @@ a { color: inherit; }
 @media (min-width: 1280px) and (min-height: 521px) {
   .primary { width: 300px; }
 }
+/* Narrower desktop windows: Undo and Clear show icons only (their names stay for screen readers). */
+@media (min-width: 1100px) and (max-width: 1439.98px) and (min-height: 521px) {
+  #undo-btn span, #clear-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #undo-btn, #clear-btn { width: 50px; padding: 0; }
+  .dock-inner { gap: 18px; }
+}
 /* Laptop heights: the table and the racetrack share the felt behind two tabs. */
 @media (min-width: 1100px) and (min-height: 521px) and (max-height: 959.98px) {
   body:not(.show-track) .racetrack-card { display: none; }
@@ -432,13 +461,18 @@ a { color: inherit; }
   .slip-card { align-self: stretch; }
   .slip-lines { max-height: 130px; }
   .primary { width: 196px; }
-  .act span { display: none; }
+  .act span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .act { width: 50px; padding: 0; }
-  #repeat-btn span { display: inline; }
+  #repeat-btn span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   #repeat-btn { width: auto; padding: 0 12px; }
-  .dock-inner { gap: 16px; }
-  .rack { gap: 9px; }
-  .rack-chip { width: 50px; height: 50px; font-size: 12.5px; }
+  /* Two rows: the tray and chips, then the actions and the main button. */
+  :root { --dock-h: 176px; }
+  .dock-inner { height: auto; padding: 12px var(--pad) 14px; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "tray rack rack" "actions actions primary"; gap: 14px 16px; }
+  .tray { grid-area: tray; }
+  .rack { grid-area: rack; gap: 12px; justify-content: flex-end; margin-bottom: 18px; }
+  .actions { grid-area: actions; justify-content: flex-start; }
+  .primary { grid-area: primary; }
+  .rack-chip { width: 52px; height: 52px; font-size: 12.5px; }
   .actions { gap: 8px; }
   .toolbar-help { display: none; }
   .toolbar { flex-wrap: nowrap; }
@@ -475,7 +509,7 @@ a { color: inherit; }
 
 /* ------------------------------------------------------------------ phone (portrait) */
 @media (max-width: 760px) and (min-height: 521px), (max-width: 559px) {
-  :root { --hud-h: 56px; --dock-h: 150px; --pad: 12px; }
+  :root { --hud-h: 56px; --dock-h: 196px; --pad: 12px; }
   .game { padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom) + 20px); }
   .hud { gap: 8px; background: rgba(7, 10, 12, 0.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
   .hud .brand-mark, .hud .brand-sub { display: none; }
@@ -509,7 +543,13 @@ a { color: inherit; }
   .track-title { display: none; }
   .track-info { font-size: 12.5px; order: 3; flex-basis: 100%; }
   .track-head { justify-content: flex-end; }
-  .dock-inner { height: auto; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "rack rack" "actions primary"; gap: 12px 8px; padding: 14px 12px 12px; }
+  .dock-inner { height: auto; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tray tray" "rack rack" "actions primary"; gap: 8px 8px; padding: 10px 12px 12px; }
+  .tray { grid-area: tray; align-items: center; gap: 10px; padding: 0 4px; }
+  .tray-text { flex-direction: row; align-items: baseline; gap: 8px; padding: 0; }
+  .tray-amount { font-size: 17px; }
+  .tray-rail { --stack-h: 20px; --stack-w: 11px; gap: 3px; height: 30px; padding: 0 5px 6px; margin-left: auto; }
+  .rack { margin-bottom: 20px; }
+  .rack-chip[aria-pressed="true"][data-count]::after { top: calc(100% + 6px); font-size: 11px; }
   .rack { grid-area: rack; justify-content: space-between; padding: 0 4px; }
   .rack-chip { width: 52px; height: 52px; font-size: 13px; }
   .rack-chip[aria-pressed="true"] { transform: translateY(-6px) scale(1.05); }
@@ -564,7 +604,8 @@ a { color: inherit; }
   .track-title { display: none; }
   .chip { width: 24px; height: 24px; margin-left: -12px; font-size: 9.5px; }
   .segmented button { white-space: nowrap; }
-  .switch-title { white-space: nowrap; }
+  .switch-title { white-space: normal; line-height: 1.2; max-width: 150px; text-align: right; }
+  .toolbar .switch-row { min-width: 0; }
   .sector-buttons.show-sm { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .btn-felt { height: 38px; font-size: 12px; }
   .dock-inner { gap: 10px; }
@@ -573,7 +614,13 @@ a { color: inherit; }
   .rack-chip[aria-pressed="true"] { transform: translateY(-5px) scale(1.05); }
   .actions { gap: 6px; }
   .act { width: 42px; height: 42px; padding: 0; border-radius: 12px; }
-  .act span { display: none; }
+  .act span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tray-label { display: none; }
+  .tray-text { padding-bottom: 8px; }
+  .tray-amount { font-size: 16px; }
+  .tray-rail { --stack-h: 26px; --stack-w: 10px; gap: 3px; padding: 0 5px 6px; min-width: 40px; }
+  .tray { gap: 8px; }
+  .rack-chip[aria-pressed="true"][data-count]::after { top: calc(100% - 3px); font-size: 10.5px; padding: 0 6px; }
   .primary { width: 180px; }
   .spin-btn, .dealer-box { height: 44px; border-radius: 12px; }
   .dealer-sub { display: none; }

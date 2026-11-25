@@ -26,6 +26,8 @@ npm run share        # same, plus a public ngrok link for friends anywhere
 ## Play
 
 - **Start:** every new game starts with €100. A saved game on the device can be continued.
+- **Chip tray:** your balance is shown as stacks of chips in the dock (a full stack is €20, worth
+  more once you hold a lot), and the selected chip shows how many of it you can still place.
 - **Bets:** pick a chip (€1–€50) and click the layout: numbers, lines (splits, streets), corners,
   six lines, trios, first four, dozens, columns and even-money bets.
 - **Racetrack:** Voisins du Zéro, Tiers du Cylindre, Orphelins, Jeu Zéro, and any number with

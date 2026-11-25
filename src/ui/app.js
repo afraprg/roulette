@@ -16,6 +16,7 @@ import { sound, bindSoundButton } from './sound.js';
 import { setMoney, createWheelFocus } from './fx.js';
 import { SHOW, createRun, stagger, sweep, arrive, flyTo, clearOverlay, bringIntoView } from './croupier.js';
 import { placeTooltip } from './tooltip.js';
+import { createTray } from './tray.js';
 
 const $ = (id) => document.getElementById(id);
 const euro = (n) => `€${n.toLocaleString('en-US')}`;
@@ -45,6 +46,7 @@ let prevLayout = {};
 // swept the losing chips and paid the winners (the game itself is already settled).
 let show = null;
 let paidRound = null; // the last round whose payout has been shown
+let tray = null;
 const TAB_ID = Array.from(crypto.getRandomValues(new Uint32Array(2)), (x) => x.toString(16).padStart(8, '0')).join('');
 
 // ---------------------------------------------------------------- start screen
@@ -408,7 +410,9 @@ function render() {
   const presenting = state.round.status === 'settled' && r0?.roundId === state.round.id && r0.lines.length > 0 && paidRound !== state.round.id;
   document.body.classList.toggle('dealing', presenting);
   const heldBalance = show ? show.balance : state.balance - (r0 ? r0.totalWinnings + (r0.rode ? 0 : r0.winningStake) : 0);
-  setMoney($('balance'), presenting ? heldBalance : state.balance);
+  const shownBalance = presenting ? heldBalance : state.balance;
+  setMoney($('balance'), shownBalance);
+  (tray ??= createTray($('tray'))).set(shownBalance);
   const delta = $('balance-delta');
   if (result && result.lines.length && result.net !== 0 && !presenting) {
     delta.textContent = signedEuro(result.net);
@@ -482,9 +486,15 @@ function render() {
   }
   for (const b of rack.children) {
     const v = Number(b.dataset.value);
+    const on = v === selectedChip;
     b.disabled = !open || v > state.balance;
-    b.setAttribute('aria-pressed', String(v === selectedChip));
+    b.setAttribute('aria-pressed', String(on));
     b.title = v > state.balance ? 'More than your balance' : '';
+    // How many of the selected chip the player can still place.
+    const count = Math.floor(shownBalance / v);
+    if (on) b.dataset.count = String(count);
+    else delete b.dataset.count;
+    b.setAttribute('aria-label', on ? `${euro(v)} chip, selected: you can place ${count}` : `${euro(v)} chip`);
   }
 
   // Actions
@@ -657,7 +667,8 @@ async function playShow(sh, r, stakes) {
 
   // 3. The money goes to the player; riding stakes stay for the next spin.
   const going = [...pays, ...(r.rode ? [] : winners.map((l) => stakes.get(l.betId)))];
-  const target = $('balance');
+  const rail = $('tray-rail');
+  const target = rail?.getClientRects().length ? rail : $('balance'); // winnings land on the chip tray
   const step2 = stagger(going.length, SHOW.COLLECT_STEP, SHOW.COLLECT_SPREAD_MAX);
   going.forEach((c, i) => flyTo(c, target, { delay: i * step2 }));
   sound.sweep();

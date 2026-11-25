@@ -8,6 +8,7 @@ import { sound, bindSoundButton } from '../ui/sound.js';
 import { setMoney, createWheelFocus } from '../ui/fx.js';
 import { SHOW, createRun, stagger, sweep, arrive, flyTo, clearOverlay, bringIntoView } from '../ui/croupier.js';
 import { placeTooltip } from '../ui/tooltip.js';
+import { createTray } from '../ui/tray.js';
 import { getBet, betWins } from '../bets.js';
 import { expandAnnounced, NEIGHBOUR_RANGE } from '../announced.js';
 import { colorOf, describeNumber } from '../wheel.js';
@@ -41,6 +42,7 @@ let shownHistory = null;
 let spinView = null; // { round, chips, players }
 let show = null; // { round, run, myTable }
 let paidRound = null; // the last round whose payout has been shown
+let tray = null;
 let mobileTab = 'table';
 let moveFrom = null; // "Move to…" mode: bet id we are moving from
 let inspectBet = null;
@@ -499,7 +501,9 @@ function render() {
   const heldOf = (id) => spinView.players.find((p) => p.id === id);
   const heldTable = (id) => spinView.chips.filter((c) => c.owner === id).reduce((a, c) => a + c.value, 0);
   const myHeldTable = holding ? (show?.myTable ?? heldTable(S.you)) : 0;
-  setMoney($('my-balance'), holding ? heldOf(S.you)?.balance ?? m.balance : m.balance);
+  const shownBalance = holding ? heldOf(S.you)?.balance ?? m.balance : m.balance;
+  setMoney($('my-balance'), shownBalance);
+  (tray ??= createTray($('tray'))).set(shownBalance);
   setMoney($('my-table'), holding ? myHeldTable : m.onTable, { animate: false });
   const res = phase === 'result' ? S.me.lastResult : null;
   $('my-delta').textContent = res && res.roundId === S.round.id && res.net && !holding ? signed(res.net) : '';
@@ -594,14 +598,22 @@ function render() {
       return b;
     }));
   }
-  rack.style.setProperty('--pc', m.color);
-  rack.style.setProperty('--pfg', m.fg);
+  for (const el of [rack, $('tray')]) {
+    el.style.setProperty('--pc', m.color);
+    el.style.setProperty('--pfg', m.fg);
+  }
   $('rack-label').textContent = `My chips · ${S.players.find((p) => p.id === S.you).colorName}`;
   if (selectedChip > m.balance && m.balance >= 1) selectedChip = [...CHIPS].reverse().find((v) => v <= m.balance);
   for (const b of rack.children) {
     const v = Number(b.dataset.value);
+    const on = v === selectedChip;
     b.disabled = !open || v > m.balance;
-    b.setAttribute('aria-pressed', String(v === selectedChip));
+    b.setAttribute('aria-pressed', String(on));
+    // How many of the selected chip the player can still place.
+    const count = Math.floor(shownBalance / v);
+    if (on) b.dataset.count = String(count);
+    else delete b.dataset.count;
+    b.setAttribute('aria-label', on ? `${euro(v)} chip, selected: you can place ${count}` : `${euro(v)} chip`);
   }
   $('undo-btn').disabled = !open || !S.me.canUndo;
   $('clear-btn').disabled = !open || !m.onTable;
@@ -906,7 +918,8 @@ async function playShow(sh, byBet, stakeEls, n) {
     for (const [owner, amount] of perOwner) {
       const el = ringStack(bet, [{ owner, value: amount }], { extra: 'payout', payout: true });
       layer.appendChild(el);
-      const seat = owner === S.you ? $('my-balance') : document.querySelector(`#players li[data-player="${CSS.escape(owner)}"] .avatar`);
+      const rail = $('tray-rail');
+      const seat = owner === S.you ? (rail?.getClientRects().length ? rail : $('my-balance')) : document.querySelector(`#players li[data-player="${CSS.escape(owner)}"] .avatar`);
       flights.push([el, seat]);
     }
     const stay = byBet.get(bet).filter((c) => riding.has(c.id));
