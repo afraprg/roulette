@@ -180,6 +180,11 @@ async function manualRound(page, label, { reducedMotion = false } = {}) {
   await runFor(page, 2300);
   const t2 = await table();
   check(t2.stakes.every((b) => winners.includes(b)), `${label}: losing chips swept`, `${t2.stakes} vs ${winners}`);
+  // Lost chips land in the dealer's float beside the wheel, in a stack of their colour.
+  if (bets.length > winners.length) {
+    const floatStacks = await g(page, () => [...document.querySelectorAll('.bank-stack:not(.empty)')].length);
+    check(floatStacks > 4, `${label}: lost chips stacked in the float by the wheel`, String(floatStacks));
+  }
   // With losers to sweep first, the winners are still waiting for their payout at this point.
   // (With nothing to sweep, the payout comes sooner and non-riding stakes may have left.)
   if (winners.length && bets.length > winners.length) check(JSON.stringify(t2.stakes) === JSON.stringify(winners), `${label}: winning chips stay until paid`, `${t2.stakes} vs ${winners}`);

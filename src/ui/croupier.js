@@ -1,6 +1,6 @@
 // The dealer's hands at the end of a round, as presentation only: losing chips are swept off
-// the layout, winners are paid next to their stakes, and the money then travels to its
-// owner. Amounts always come from the round the game (or the server) already settled.
+// the layout into the float beside the wheel, winners are paid from it next to their stakes,
+// and the money then travels to its owner. Amounts always come from the round the game (or the server) already settled.
 //
 // Every step is timed with setTimeout, so a sequence follows the page clock (and the test
 // clock); the Web Animations API only draws the movement and is never waited on.
@@ -10,10 +10,10 @@ const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 /** Pacing of the end of a round, in ms from the moment the ball lands. */
 export const SHOW = Object.freeze({
   HOLD: 1300, // number announced, marker placed, every chip still on the table
-  SWEEP: 620, // one losing chip's trip to the dealer
+  SWEEP: 700, // one losing chip's trip to the dealer's float by the wheel
   SWEEP_SPREAD: 320, // the sweep moves across the table rather than all at once
   GAP: 260,
-  PAY: 460, // a payout stack slides in next to its winning stake
+  PAY: 620, // a payout travels from the float to its winning stake
   PAY_STEP: 170,
   PAY_SPREAD_MAX: 700,
   ADMIRE: 520, // winners and their payouts side by side
@@ -53,27 +53,6 @@ export const stagger = (n, step, max) => (n <= 1 ? 0 : Math.min(step, max / (n -
 
 const shown = (el) => Boolean(el?.isConnected && el.getClientRects().length && !reduced() && el.animate);
 
-/** Moves a chip by (dx, dy) px and fades it out: a losing chip raked to the dealer. */
-export function sweep(el, dx, dy, { duration = SHOW.SWEEP, delay = 0 } = {}) {
-  if (!shown(el)) return;
-  el.animate([
-    { transform: 'translate(0, 0) scale(1)', opacity: 1, offset: 0 },
-    { transform: `translate(${dx * 0.18}px, ${dy * 0.18}px) scale(1.04)`, opacity: 1, offset: 0.22 },
-    { transform: `translate(${dx}px, ${dy}px) scale(0.78)`, opacity: 0, offset: 1 },
-  ], { duration, delay, easing: 'cubic-bezier(.45,0,.35,1)', fill: 'both' });
-}
-
-/** A chip arrives from (dx, dy) px away: the dealer sets a payout down. */
-export function arrive(el, dx, dy, { duration = SHOW.PAY, delay = 0 } = {}) {
-  if (!shown(el)) return;
-  el.animate([
-    { transform: `translate(${dx}px, ${dy}px) scale(0.9)`, opacity: 0, offset: 0 },
-    { transform: `translate(${dx * 0.75}px, ${dy * 0.75}px) scale(0.95)`, opacity: 1, offset: 0.2 },
-    { transform: 'translate(0, -3px) scale(1.04)', opacity: 1, offset: 0.85 },
-    { transform: 'translate(0, 0) scale(1)', opacity: 1, offset: 1 },
-  ], { duration, delay, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'both' });
-}
-
 /** A full-screen layer above the table for chips travelling between parts of the page. */
 export function overlay() {
   let o = document.getElementById('fx-layer');
@@ -87,33 +66,66 @@ export function overlay() {
   return o;
 }
 
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/** A copy of `el` in the overlay, placed over `rect` (the original stays where it is). */
+function copyOver(el, rect) {
+  const copy = el.cloneNode(true);
+  copy.classList.remove('pop', 'winner');
+  copy.removeAttribute('data-bet');
+  copy.removeAttribute('data-payout');
+  Object.assign(copy.style, {
+    position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+    margin: '0', fontSize: getComputedStyle(el).fontSize, visibility: 'visible',
+  });
+  overlay().appendChild(copy);
+  return copy;
+}
+
 /**
- * Lifts a chip off the table and flies it to `target` (a balance, a seat). The chip leaves
- * the table at once; a copy makes the trip in the overlay.
+ * Lifts a chip off the table and flies it to `target`. The chip leaves the table at once; a
+ * copy makes the trip in the overlay. `land: true` sets it down on top of a stack (the
+ * dealer's float, which then grows); otherwise it shrinks into the target (a balance, a seat).
  */
-export function flyTo(el, target, { duration = SHOW.COLLECT, delay = 0 } = {}) {
-  const ok = shown(el) && target?.getClientRects().length;
+export function flyTo(el, target, { duration = SHOW.COLLECT, delay = 0, land = false } = {}) {
+  const ok = shown(el) && target?.isConnected && target.getClientRects().length;
   const from = ok ? el.getBoundingClientRect() : null;
   el.remove();
   if (!ok) return;
   const to = target.getBoundingClientRect();
-  const copy = el.cloneNode(true);
-  copy.classList.remove('pop', 'winner');
-  copy.removeAttribute('data-bet');
-  Object.assign(copy.style, {
-    position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`,
-    margin: '0', fontSize: getComputedStyle(el).fontSize,
-  });
-  overlay().appendChild(copy);
+  const copy = copyOver(el, from);
   const dx = to.left + to.width / 2 - (from.left + from.width / 2);
-  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const dy = (land ? to.top : to.top + to.height / 2) - (from.top + from.height / 2);
   const lift = Math.min(70, 20 + Math.hypot(dx, dy) * 0.12);
+  const end = land ? clamp(to.width / from.width, 0.3, 1) : 0.5;
   copy.animate([
     { transform: 'translate(0, 0) scale(1)', opacity: 1, offset: 0 },
-    { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - lift}px) scale(1.12)`, opacity: 1, offset: 0.45 },
-    { transform: `translate(${dx}px, ${dy}px) scale(0.5)`, opacity: 0.15, offset: 1 },
+    { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - lift}px) scale(1.1)`, opacity: 1, offset: 0.45 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${end})`, opacity: land ? 1 : 0.15, offset: 1 },
   ], { duration, delay, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'both' });
-  setTimeout(() => copy.remove(), delay + duration + 60);
+  setTimeout(() => copy.remove(), delay + duration + 40);
+}
+
+/**
+ * The dealer brings `el` (already in its place on the table, e.g. a payout) from the top of
+ * `source` (a stack in the float). `el` stays hidden until the copy arrives.
+ */
+export function flyFrom(source, el, { duration = SHOW.PAY, delay = 0 } = {}) {
+  if (!shown(el) || !source?.isConnected || !source.getClientRects().length) { el.style.visibility = ''; return; }
+  const to = el.getBoundingClientRect();
+  const from = source.getBoundingClientRect();
+  el.style.visibility = 'hidden';
+  const copy = copyOver(el, to);
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top - (to.top + to.height / 2);
+  const lift = Math.min(70, 20 + Math.hypot(dx, dy) * 0.12);
+  copy.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${clamp(from.width / to.width, 0.3, 1)})`, opacity: 1, offset: 0 },
+    { transform: `translate(${dx * 0.55}px, ${dy * 0.55 - lift}px) scale(1.1)`, opacity: 1, offset: 0.5 },
+    { transform: 'translate(0, -3px) scale(1.03)', opacity: 1, offset: 0.88 },
+    { transform: 'translate(0, 0) scale(1)', opacity: 1, offset: 1 },
+  ], { duration, delay, easing: 'cubic-bezier(.3,.6,.25,1)', fill: 'both' });
+  setTimeout(() => { el.style.visibility = ''; copy.remove(); }, delay + duration);
 }
 
 /** Removes chips still travelling (a round ended early, the table was redrawn). */
