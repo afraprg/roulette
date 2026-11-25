@@ -209,7 +209,10 @@
     <section class="dock controls" aria-label="My chips and actions">
       <div class="dock-inner">
         <div class="rack-block">
-          <span class="rack-label hide-sm" id="rack-label">My chips</span>
+          <div class="tray" id="tray" role="img" aria-label="Your chips">
+            <div class="tray-text"><span class="tray-label" id="rack-label">My chips</span><span class="tray-amount">€100</span></div>
+            <div class="tray-rail" id="tray-rail"></div>
+          </div>
           <div id="rack" class="rack" role="group" aria-label="Chip value"></div>
         </div>
         <div class="actions">

@@ -179,12 +179,21 @@ async function manualRound(page, label, { reducedMotion = false } = {}) {
   if (!reducedMotion) check(t1.rolls.started === t1.rolls.stopped, `${label}: ball sound stopped with the ball`, JSON.stringify(t1.rolls));
   await runFor(page, 2300);
   const t2 = await table();
-  check(JSON.stringify(t2.stakes) === JSON.stringify(winners), `${label}: losing chips swept, winning chips stay`, `${t2.stakes} vs ${winners}`);
+  check(t2.stakes.every((b) => winners.includes(b)), `${label}: losing chips swept`, `${t2.stakes} vs ${winners}`);
+  // With losers to sweep first, the winners are still waiting for their payout at this point.
+  // (With nothing to sweep, the payout comes sooner and non-riding stakes may have left.)
+  if (winners.length && bets.length > winners.length) check(JSON.stringify(t2.stakes) === JSON.stringify(winners), `${label}: winning chips stay until paid`, `${t2.stakes} vs ${winners}`);
   check(t2.shown === before.balance, `${label}: balance still holds before the payout`);
   await runFor(page, 3200);
   const t3 = await table();
   const riding = Object.keys(after.layout).sort();
   check(t3.shown === after.balance, `${label}: balance credited when the dealer pays`, `${t3.shown} vs ${after.balance}`);
+  const tray = await g(page, () => {
+    const sel = document.querySelector('.rack-chip[aria-pressed="true"]');
+    return { amount: document.querySelector('#tray .tray-amount').textContent, value: Number(sel?.dataset.value), count: Number(sel?.dataset.count) };
+  });
+  check(tray.amount === `€${after.balance.toLocaleString('en-US')}`, `${label}: chip tray shows the balance`, tray.amount);
+  check(tray.count === Math.floor(after.balance / tray.value), `${label}: count under the selected chip`, JSON.stringify(tray));
   check(JSON.stringify(t3.stakes) === JSON.stringify(riding), `${label}: only riding stakes left after the payout`, `${t3.stakes} vs ${riding}`);
   // The balance only ever moves one way, from the old amount to the new one: no jump ahead.
   const seen = await g(page, () => window.__shown);

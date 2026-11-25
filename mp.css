@@ -125,8 +125,8 @@ body.moving .board .bet { cursor: copy; }
 .tip-row i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
 /* ------------------------------------------------------------------ dock */
-.rack-block { display: flex; align-items: center; gap: 16px; }
-.rack-label { max-width: 76px; font-size: 10.5px; font-weight: 600; line-height: 1.35; color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; }
+.mp .dock-inner { grid-template-columns: auto 1fr auto; }
+.rack-block { display: flex; align-items: center; gap: 22px; }
 .mp .primary { width: auto; display: flex; gap: 10px; align-items: center; }
 .mp .spin-btn { width: 170px; }
 .ready-btn { min-width: 150px; height: 60px; border-radius: 16px; font-size: 15px; font-weight: 700; border: 1.5px solid var(--win); color: var(--win); background: rgba(99, 214, 154, 0.06); }
@@ -220,6 +220,9 @@ body.moving .board .bet { cursor: copy; }
   .mp .track.horizontal { width: 100%; max-width: 700px; min-width: 0; }
 }
 @media (min-width: 761px) and (max-width: 1099.98px) and (min-height: 521px) {
+  .mp .dock-inner { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "rack rack" "actions primary"; }
+  .rack-block { grid-area: rack; justify-content: space-between; }
+  .rack-block .rack { margin-bottom: 18px; }
   .mybets-card, .result-card { max-height: 210px; display: flex; flex-direction: column; overflow: hidden; }
   .mp .primary .ready-btn { min-width: 124px; }
   .mp .spin-btn { width: 130px; }
@@ -275,7 +278,8 @@ body.moving .board .bet { cursor: copy; }
   .insp-list .btn-sm { width: 48px; height: 44px; font-size: 18px; }
   .insp-actions .btn { height: 48px; }
   .mp .dock-inner { grid-template-areas: "rack rack" "actions primary"; }
-  .rack-block { grid-area: rack; display: block; }
+  .rack-block { grid-area: rack; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  .rack-block .tray { padding: 0 4px; }
   .mp .rack { justify-content: space-between; padding: 0 4px; }
   .mp .primary .btn { height: 54px; border-radius: 14px; }
   .topup-actions { flex-direction: column; }
