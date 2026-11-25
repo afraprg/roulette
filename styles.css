@@ -268,7 +268,7 @@ a { color: inherit; }
 /* Hover details float above the page, clear of the felt's edges (see src/ui/tooltip.js). */
 .tooltip.floating { position: fixed; transform: none; z-index: 85; max-width: calc(100vw - 16px); }
 /* Chips travelling from the table to a balance or a seat. */
-.fx-layer { position: fixed; inset: 0; z-index: 75; pointer-events: none; overflow: hidden; }
+.fx-layer { position: fixed; inset: 0; z-index: 75; pointer-events: none; overflow: hidden; clip-path: inset(var(--hud-h) 0 0 0); } /* chips pass under the top bar, not over it */
 .fx-layer > * { pointer-events: none; }
 
 /* Racetrack */
@@ -323,6 +323,25 @@ a { color: inherit; }
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 2px 0 3px rgba(0, 0, 0, 0.35);
   transition: height 0.5s var(--ease); }
 .tray-stack::before { content: ""; position: absolute; left: -1px; right: -1px; top: -2px; height: 4px; border-radius: 50%; background: var(--pc); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+/* The dealer's float: chip stacks on the table around the wheel (see src/ui/bank.js). Sizes
+   follow the wheel, so the piles fit a phone's small wheel and a desktop's large one. */
+.wheel-stage { position: relative; }
+.bank { position: absolute; pointer-events: none; container-type: inline-size; z-index: 2; }
+.bank-pile { position: absolute; display: flex; align-items: flex-end; gap: 0.7cqw; transform: translate(-50%, -100%); }
+.bank-pile::after { content: ""; position: absolute; left: -2cqw; right: -2cqw; bottom: -1.2cqw; height: 2.6cqw; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent); z-index: -1; }
+.bank-stack { position: relative; width: 5cqw; height: calc(var(--n, 0) * 1.1cqw); border-radius: 0.8cqw 0.8cqw 0.5cqw 0.5cqw;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.32)),
+    repeating-linear-gradient(0deg, var(--pc) 0 0.84cqw, rgba(0, 0, 0, 0.55) 0.84cqw 1.1cqw),
+    repeating-linear-gradient(90deg, transparent 0 1.3cqw, var(--pfg) 1.3cqw 2.2cqw, transparent 2.2cqw 3.6cqw);
+  background-blend-mode: normal, normal, overlay;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0.5cqw 0 0.8cqw rgba(0, 0, 0, 0.4);
+  transition: height 0.35s var(--ease); }
+.bank-stack::before { content: ""; position: absolute; left: -0.3cqw; right: -0.3cqw; top: -0.65cqw; height: 1.3cqw; border-radius: 50%; background: var(--pc); box-shadow: inset 0 0.25cqw 0 rgba(255, 255, 255, 0.4); }
+.bank-stack.empty { visibility: hidden; }
+/* While the wheel is brought forward on a phone, the float stays on the table. */
+body.wheel-focus .bank { display: none; }
+
 /* How many of the selected chip you can still place, under it. */
 .rack-chip[aria-pressed="true"][data-count]::after { content: "×" attr(data-count); position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); padding: 1px 8px; border-radius: 999px;
   font: 700 11.5px/1.45 var(--font-ui); color: var(--gold-hi); background: rgba(5, 7, 8, 0.85); border: 1px solid rgba(216, 178, 90, 0.5); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }

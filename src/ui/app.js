@@ -9,12 +9,13 @@ import { expandAnnounced, NEIGHBOUR_RANGE } from '../announced.js';
 import { colorOf, describeNumber, neighbours } from '../wheel.js';
 import { createDealer, TIMING } from '../dealer.js';
 import { loadGame, saveGame, clearSavedGame, claimTable, ownsTable, watchTable } from '../storage.js';
-import { buildLayout, boardSize, chipAnchor, dealerPoint } from './layout.js';
+import { buildLayout, boardSize, chipAnchor } from './layout.js';
 import { buildTrack, trackSize } from './racetrack.js';
 import { createWheelView } from './wheelView.js';
 import { sound, bindSoundButton } from './sound.js';
 import { setMoney, createWheelFocus } from './fx.js';
-import { SHOW, createRun, stagger, sweep, arrive, flyTo, clearOverlay, bringIntoView } from './croupier.js';
+import { SHOW, createRun, stagger, flyTo, flyFrom, clearOverlay, bringIntoView } from './croupier.js';
+import { createBank, chipsFor } from './bank.js';
 import { placeTooltip } from './tooltip.js';
 import { createTray } from './tray.js';
 
@@ -25,6 +26,8 @@ const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const ordinal = (d) => ['1st', '2nd', '3rd'][d - 1];
 const COLOR_HEX = { red: '#B3232B', black: '#17191B', green: '#11804A' };
 const CHIP_TONES = { 1: 'chip-1', 5: 'chip-5', 10: 'chip-10', 25: 'chip-25', 50: 'chip-50' };
+// Chip colours as seen from the side in the dealer's float: [body, edge inserts].
+const TONE_COLORS = { 'chip-1': ['#F1ECE1', '#2B4C8C'], 'chip-5': ['#B81D2A', '#F7EBDD'], 'chip-10': ['#1F55B5', '#F7EBDD'], 'chip-25': ['#16794A', '#F7EBDD'], 'chip-50': ['#1B1D21', '#D8B25A'] };
 
 let state = null;
 let dealer = null;
@@ -47,6 +50,7 @@ let prevLayout = {};
 let show = null;
 let paidRound = null; // the last round whose payout has been shown
 let tray = null;
+let bank = null; // the dealer's float beside the wheel
 const TAB_ID = Array.from(crypto.getRandomValues(new Uint32Array(2)), (x) => x.toString(16).padStart(8, '0')).join('');
 
 // ---------------------------------------------------------------- start screen
@@ -110,6 +114,8 @@ function startGame(initial) {
     onRoll: (level) => sound.roll(level),
   });
   wheel.rest(state.history[0] ?? 0);
+  if (bank) bank.reset();
+  else bank = createBank($('wheel').parentElement, $('wheel'));
   endShow();
   buildBoard(true);
   dealer?.stop();
@@ -582,13 +588,6 @@ function chipEl(betId, amt, extra = '', { payout = false } = {}) {
   return c;
 }
 
-/** Board point (board units) to px inside the chips layer. */
-function toPx(pt) {
-  const layer = $('chips-layer');
-  const { w, h } = boardSize(orientation);
-  return { x: (pt.x / w) * layer.clientWidth, y: (pt.y / h) * layer.clientHeight };
-}
-
 /** Stops the dealer's sequence; the table then shows the settled round as it is. */
 function endShow() {
   if (!show) return;
@@ -619,21 +618,24 @@ function startShow() {
 async function playShow(sh, r, stakes) {
   const { run } = sh;
   const layer = $('chips-layer');
-  const dealerAt = toPx(dealerPoint(orientation));
-  const offset = (betId) => {
-    const p = toPx(chipAnchor(itemByBet.get(betId)));
-    return { dx: dealerAt.x - p.x, dy: dealerAt.y - p.y, d: Math.hypot(dealerAt.x - p.x, dealerAt.y - p.y) };
+  // Distance of a chip from the wheel, where the dealer's float is.
+  const w = bank.element.getBoundingClientRect();
+  const far = (betId) => {
+    const c = stakes.get(betId).getBoundingClientRect();
+    return Math.hypot(c.left - (w.left + w.width / 2), c.top - (w.top + w.height / 2));
   };
   await run.wait(SHOW.HOLD);
 
-  // 1. The losing chips go to the dealer, farthest first, as one sweep across the table.
-  const losers = r.lines.filter((l) => !l.won).sort((a, b) => offset(b.betId).d - offset(a.betId).d);
+  // 1. The losing chips go into the dealer's float by the wheel, farthest first, sorted by colour.
+  const losers = r.lines.filter((l) => !l.won).sort((a, b) => far(b.betId) - far(a.betId));
   if (losers.length) {
     const step = stagger(losers.length, 60, SHOW.SWEEP_SPREAD);
     losers.forEach((l, i) => {
-      const o = offset(l.betId);
-      sweep(stakes.get(l.betId), o.dx, o.dy, { delay: i * step });
+      const tone = chipTone(l.stake);
+      const [color, edge] = TONE_COLORS[tone];
+      flyTo(stakes.get(l.betId), bank.target(tone, color, edge), { duration: SHOW.SWEEP, delay: i * step, land: true });
       run.at(i * step + SHOW.SWEEP * 0.3, () => sound.lift());
+      run.at(i * step + SHOW.SWEEP, () => { bank.add(tone, chipsFor(l.stake)); sound.chip(); });
     });
     sound.sweep();
     await run.wait(SHOW.SWEEP + step * (losers.length - 1));
@@ -656,9 +658,10 @@ async function playShow(sh, r, stakes) {
   const pays = winners.map((l, i) => {
     const c = chipEl(l.betId, l.winnings, 'payout', { payout: true });
     layer.appendChild(c);
-    const o = offset(l.betId);
-    arrive(c, o.dx, o.dy, { delay: i * step });
-    run.at(i * step + SHOW.PAY * 0.8, () => sound.chip());
+    // The dealer takes the payout from the float and sets it beside the winning stake.
+    run.at(i * step, () => flyFrom(bank.take(chipsFor(l.winnings)), c));
+    c.style.visibility = 'hidden'; // until the dealer brings it
+    run.at(i * step + SHOW.PAY * 0.85, () => sound.chip());
     return c;
   });
   sh.onTable += r.totalWinnings;

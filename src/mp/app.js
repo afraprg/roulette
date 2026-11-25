@@ -1,12 +1,13 @@
 // Multiplayer client. Renders whatever the server says; every change is a request.
 
 import { createConnection, randomId } from './net.js';
-import { buildLayout, boardSize, chipAnchor, dealerPoint } from '../ui/layout.js';
+import { buildLayout, boardSize, chipAnchor } from '../ui/layout.js';
 import { buildTrack, trackSize } from '../ui/racetrack.js';
 import { createWheelView } from '../ui/wheelView.js';
 import { sound, bindSoundButton } from '../ui/sound.js';
 import { setMoney, createWheelFocus } from '../ui/fx.js';
-import { SHOW, createRun, stagger, sweep, arrive, flyTo, clearOverlay, bringIntoView } from '../ui/croupier.js';
+import { SHOW, createRun, stagger, flyTo, flyFrom, clearOverlay, bringIntoView } from '../ui/croupier.js';
+import { createBank, chipsFor } from '../ui/bank.js';
 import { placeTooltip } from '../ui/tooltip.js';
 import { createTray } from '../ui/tray.js';
 import { getBet, betWins } from '../bets.js';
@@ -43,6 +44,7 @@ let spinView = null; // { round, chips, players }
 let show = null; // { round, run, myTable }
 let paidRound = null; // the last round whose payout has been shown
 let tray = null;
+let bank = null; // the dealer's float beside the wheel
 let mobileTab = 'table';
 let moveFrom = null; // "Move to…" mode: bet id we are moving from
 let inspectBet = null;
@@ -155,6 +157,7 @@ function showTable() {
     onLand: () => sound.land(),
     onRoll: (level) => sound.roll(level),
   });
+  bank ??= createBank($('wheel').parentElement, $('wheel'));
   buildBoard(true);
 }
 
@@ -211,6 +214,7 @@ function announceEvents(m) {
     } else if (e.type === 'restart') {
       pending = [];
       closeInspector?.();
+      bank?.reset(); // a fresh table: the dealer's float starts again too
       toast(you ? 'You restarted the table — everyone has €100 again.' : `${e.name} restarted the table — everyone has €100 again.`, 4500);
     }
   }
@@ -815,12 +819,6 @@ function ringStack(bet, entries, { extra = '', payout = false } = {}) {
   return el;
 }
 
-function toPx(pt) {
-  const layer = $('stacks');
-  const { w, h } = boardSize(orientation);
-  return { x: (pt.x / w) * layer.clientWidth, y: (pt.y / h) * layer.clientHeight };
-}
-
 function endShow() {
   if (!show) return;
   show.run.cancel();
@@ -855,11 +853,13 @@ function startShow() {
 async function playShow(sh, byBet, stakeEls, n) {
   const { run } = sh;
   const layer = $('stacks');
-  const dealerAt = toPx(dealerPoint(orientation));
-  const offset = (bet) => {
-    const p = toPx(chipAnchor(itemByBet.get(bet)));
-    return { dx: dealerAt.x - p.x, dy: dealerAt.y - p.y, d: Math.hypot(dealerAt.x - p.x, dealerAt.y - p.y) };
+  // Distance of a stack from the wheel, where the dealer's float is.
+  const w = bank.element.getBoundingClientRect();
+  const far = (bet) => {
+    const c = stakeEls.get(bet).getBoundingClientRect();
+    return Math.hypot(c.left - (w.left + w.width / 2), c.top - (w.top + w.height / 2));
   };
+  const colourOf = (id) => (spinView?.players ?? S.players).find((p) => p.id === id) ?? { color: '#888', fg: '#fff' };
   const mine = S.me.lastResult?.roundId === S.round.id ? S.me.lastResult : null;
   const finish = () => {
     paidRound = sh.round;
@@ -869,14 +869,26 @@ async function playShow(sh, byBet, stakeEls, n) {
   };
   await run.wait(SHOW.HOLD);
 
-  // 1. Losing stacks go to the dealer, farthest first.
-  const losers = [...byBet.keys()].filter((b) => !betWins(getBet(b), n)).sort((a, b) => offset(b).d - offset(a).d);
+  // 1. Losing stacks go into the dealer's float by the wheel, farthest first; each player's
+  //    chips join the stack of their colour there.
+  const losers = [...byBet.keys()].filter((b) => !betWins(getBet(b), n)).sort((a, b) => far(b) - far(a));
   if (losers.length) {
     const step = stagger(losers.length, 60, SHOW.SWEEP_SPREAD);
     losers.forEach((bet, i) => {
-      const o = offset(bet);
-      sweep(stakeEls.get(bet), o.dx, o.dy, { delay: i * step });
+      const perOwner = new Map();
+      for (const c of byBet.get(bet)) perOwner.set(c.owner, (perOwner.get(c.owner) ?? 0) + c.value);
+      const [first] = perOwner.keys();
+      const p = colourOf(first);
+      flyTo(stakeEls.get(bet), bank.target(first, p.color, p.fg), { duration: SHOW.SWEEP, delay: i * step, land: true });
       run.at(i * step + SHOW.SWEEP * 0.3, () => sound.lift());
+      run.at(i * step + SHOW.SWEEP, () => {
+        for (const [owner, amount] of perOwner) {
+          const q = colourOf(owner);
+          bank.target(owner, q.color, q.fg);
+          bank.add(owner, chipsFor(amount));
+        }
+        sound.chip();
+      });
     });
     sound.sweep();
     await run.wait(SHOW.SWEEP + step * (losers.length - 1));
@@ -897,9 +909,11 @@ async function playShow(sh, byBet, stakeEls, n) {
     const payout = getBet(bet).payout;
     const el = ringStack(bet, byBet.get(bet).map((c) => ({ owner: c.owner, value: c.value * payout })), { extra: 'payout', payout: true });
     layer.appendChild(el);
-    const o = offset(bet);
-    arrive(el, o.dx, o.dy, { delay: i * step });
-    run.at(i * step + SHOW.PAY * 0.8, () => sound.chip());
+    // The dealer takes the payout from the float and sets it beside the winning stack.
+    el.style.visibility = 'hidden';
+    const total = byBet.get(bet).reduce((a, c) => a + c.value * payout, 0);
+    run.at(i * step, () => flyFrom(bank.take(chipsFor(total)), el));
+    run.at(i * step + SHOW.PAY * 0.85, () => sound.chip());
     return [bet, el];
   }));
   await run.wait(SHOW.PAY + step * (winners.length - 1) + SHOW.ADMIRE);
