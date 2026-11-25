@@ -286,8 +286,8 @@ button:disabled { cursor: not-allowed; }
   .card { border-radius: 0; border-left: 0; border-right: 0; }
   .wheel-card { padding: 8px 16px; border: 0; background: transparent; }
   .wheel-row { flex-direction: row; align-items: center; }
-  .wheel-wrap { width: 134px; flex: none; }
-  .wheel-num { font-size: 15px; }
+  .wheel-wrap { width: 176px; flex: none; }
+  .wheel-svg.radial .wheel-num { font-size: 25px; letter-spacing: -0.5px; }
   .wheel-info { align-items: flex-start; gap: 8px; }
   .pill { padding: 0; border: 0; background: none; }
   .history-block { border: 0; padding: 0; }
@@ -319,7 +319,7 @@ button:disabled { cursor: not-allowed; }
   body[data-phase="closed"] .wheel-wrap { position: fixed; inset: 0; z-index: 40; width: 100%; max-width: none; aspect-ratio: auto;
     display: flex; align-items: center; justify-content: center; background: rgba(7,11,9,.88); }
   body[data-phase="closed"] .wheel-svg { width: min(86vw, 340px); height: auto; }
-  body[data-phase="closed"] .wheel-num { font-size: 13px; }
+  body[data-phase="closed"] .wheel-svg.radial .wheel-num { font-size: 19px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

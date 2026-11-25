@@ -86,6 +86,7 @@ function startGame(initial) {
   $('game-screen').hidden = false;
   selectedChip = state.balance >= 5 ? 5 : 1;
   wheel ??= createWheelView($('wheel'));
+  wheel.setRadial(mqMobile.matches);
   wheel.rest(state.history[0] ?? 0);
   buildBoard(true);
   dealer?.stop();
@@ -661,7 +662,10 @@ function initControls() {
     if (saved) startGame(saved);
     else showStart();
   });
-  mqMobile.addEventListener('change', () => buildBoard());
+  mqMobile.addEventListener('change', () => {
+    wheel?.setRadial(mqMobile.matches);
+    buildBoard();
+  });
   document.addEventListener('visibilitychange', () => {
     if (!dealer) return;
     if (document.hidden) dealer.pause();
