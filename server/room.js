@@ -23,7 +23,7 @@ export const LIMITS = Object.freeze({
   MIN_BET_SECONDS: 10,
   MAX_BET_SECONDS: 60,
   NAME_MAX: 20,
-  MAX_CHIPS_PER_PLAYER: 400,
+  MAX_CHIPS_PER_PLAYER: 150, // bounds snapshot size (10 players × 150 chips ≈ 90 KB)
   ACTION_MEMORY: 400,
   HISTORY: 50,
 });

@@ -16,6 +16,8 @@ export function createConnection({ onState, onSession, onError, onStatus, onPrev
   let bestRtt = Infinity;
   let lastVersion = -1;
   let pingTimer = null;
+  let retryTimer = null;
+  let pongTimer = null;
   const pending = new Map(); // actionId -> { resolve, timer }
   const queue = [];
 
@@ -56,6 +58,7 @@ export function createConnection({ onState, onSession, onError, onStatus, onPrev
           break;
         }
         case 'pong': {
+          clearTimeout(pongTimer);
           const rtt = Date.now() - m.t;
           if (rtt <= bestRtt + 20) { bestRtt = Math.min(bestRtt, rtt); offset = m.serverNow + rtt / 2 - Date.now(); }
           break;
@@ -78,9 +81,34 @@ export function createConnection({ onState, onSession, onError, onStatus, onPrev
       if (!wantOpen) return;
       attempt += 1;
       const wait = Math.min(8000, 300 * 2 ** Math.min(attempt, 5)) * (0.7 + Math.random() * 0.6);
-      setTimeout(open, wait);
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(open, wait);
     };
   }
+
+  /**
+   * Phones freeze background tabs and drop sockets when locked; a socket can also look open
+   * while the network under it is gone. When the page comes back (or the network does),
+   * reconnect at once, or prove the open socket is alive with a ping and replace it if not.
+   */
+  function wake() {
+    if (!wantOpen) return;
+    if (!ws || ws.readyState === 2 || ws.readyState === 3) {
+      clearTimeout(retryTimer);
+      attempt = 0;
+      open();
+      return;
+    }
+    if (ws.readyState === 1) {
+      ping();
+      clearTimeout(pongTimer);
+      pongTimer = setTimeout(() => { try { ws.close(); } catch { /* already closing */ } }, 4000);
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  addEventListener('online', wake);
+  addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+  addEventListener('focus', wake);
 
   function raw(m) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(m));
@@ -109,6 +137,7 @@ export function createConnection({ onState, onSession, onError, onStatus, onPrev
       });
     },
     reopen() { wantOpen = true; if (!ws || ws.readyState > 1) open(); else if (hello) raw(hello); },
+    wake,
     close() { wantOpen = false; ws?.close(); },
   };
 }

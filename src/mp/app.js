@@ -1,6 +1,6 @@
 // Multiplayer client. Renders whatever the server says; every change is a request.
 
-import { createConnection } from './net.js';
+import { createConnection, randomId } from './net.js';
 import { buildLayout, boardSize } from '../ui/layout.js';
 import { buildTrack, trackSize } from '../ui/racetrack.js';
 import { createWheelView } from '../ui/wheelView.js';
@@ -34,6 +34,9 @@ let moveFrom = null; // "Move to…" mode: bet id we are moving from
 let inspectBet = null;
 let toastTimer = null;
 let joining = false;
+// Chips shown at once while the server confirms them (slow mobile connections).
+let pending = [];
+let pendingSeq = 0;
 const mq = matchMedia('(max-width: 760px)');
 // The browser fires 'contextmenu' after a touch long-press too; only a real right-click removes.
 let lastPointerType = 'mouse';
@@ -46,6 +49,7 @@ const conn = createConnection({
   onState(m) {
     const first = !S;
     S = m;
+    pending = pending.filter((p) => p.until === undefined || m.version < p.until);
     if (first || $('table').hidden) showTable();
     render();
   },
@@ -154,7 +158,7 @@ $('create-form').addEventListener('submit', (e) => {
   if (!Number.isInteger(bettingSeconds) || bettingSeconds < 10 || bettingSeconds > 60) { $('create-error').textContent = 'Betting time must be 10–60 seconds.'; return; }
   localStorage.setItem('roulette.mp.name', name);
   joining = true;
-  conn.setHello({ type: 'create', name, settings: { mode: document.querySelector('[name="mode"]:checked').value, bettingSeconds, maxPlayers: Number($('max-players').value) } });
+  conn.setHello({ type: 'create', key: randomId(16), name, settings: { mode: document.querySelector('[name="mode"]:checked').value, bettingSeconds, maxPlayers: Number($('max-players').value) } });
 });
 
 $('join-form').addEventListener('submit', (e) => {
@@ -163,7 +167,7 @@ $('join-form').addEventListener('submit', (e) => {
   if (!name) { $('join-error').textContent = 'Enter a display name.'; return; }
   localStorage.setItem('roulette.mp.name', name);
   joining = true;
-  conn.setHello({ type: 'join', invite, name });
+  conn.setHello({ type: 'join', key: randomId(16), invite, name }); // the key makes a retried join reuse the same seat
 });
 
 // ---------------------------------------------------------------- helpers over state
@@ -294,7 +298,24 @@ async function onBetClick(betId) {
     return;
   }
   if (!bettingOpen()) { toast(S?.me?.waiting ? 'You join at the next betting round.' : 'No more bets — wait for the next round.'); return; }
-  await act('place', { bet: betId, value: selectedChip });
+  if (selectedChip > me().balance) { toast('Not enough balance for that chip.'); return; }
+  await withPending([{ bet: betId, value: selectedChip }], () => act('place', { bet: betId, value: selectedChip }));
+}
+
+/** Shows chips immediately as pending; keeps them until the confirming snapshot or drops them on refusal. */
+async function withPending(chips, send) {
+  const items = chips.map((c) => ({ ...c, id: `p${++pendingSeq}` }));
+  pending.push(...items);
+  renderStacks();
+  const r = await send();
+  const ids = new Set(items.map((i) => i.id));
+  if (r.ok && Number.isFinite(r.version) && (!S || S.version < r.version)) {
+    for (const p of pending) if (ids.has(p.id)) p.until = r.version;
+  } else {
+    pending = pending.filter((p) => !ids.has(p.id));
+  }
+  renderStacks();
+  return r;
 }
 
 async function removeOne(betId, value) {
@@ -325,7 +346,7 @@ function preview(item) {
   }
   const sub = document.createElement('span');
   sub.className = 'muted small';
-  sub.textContent = bettingOpen() ? (myChipsOn(item.betId).length ? `Click adds ${euro(selectedChip)} · right-click removes your last chip` : `Click to add a ${euro(selectedChip)} chip`) : 'No more bets';
+  sub.textContent = bettingOpen() ? (myChipsOn(item.betId).length ? `Click adds ${euro(selectedChip)} · right-click removes one · drag moves one (Shift: all)` : `Click to add a ${euro(selectedChip)} chip`) : 'No more bets';
   tip.appendChild(sub);
   const { w, h } = boardSize(orientation);
   const board = $('board');
@@ -406,7 +427,10 @@ function buildTrackView() {
 
 async function placeCall(key, opts = {}) {
   if (!bettingOpen()) { toast('No more bets — wait for the next round.'); return; }
-  const r = await act('placeCall', { key, value: selectedChip, ...opts });
+  const call = expandAnnounced(key, opts);
+  if (call.units * selectedChip > me().balance) { toast(`${call.label} needs ${euro(call.units * selectedChip)}.`); return; }
+  const chips = call.chips.flatMap((c) => Array.from({ length: c.units }, () => ({ bet: c.betId, value: selectedChip })));
+  const r = await withPending(chips, () => act('placeCall', { key, value: selectedChip, ...opts }));
   if (r.ok) toast(`${r.label}: ${r.chips.length} chips × ${euro(selectedChip)}.`);
 }
 
@@ -597,7 +621,8 @@ function renderStacks() {
   if (!layer) return;
   const { w, h } = boardSize(orientation);
   const byBet = new Map();
-  for (const c of S.chips) {
+  const shown = [...S.chips, ...pending.map((p) => ({ ...p, owner: S.you, pending: true }))];
+  for (const c of shown) {
     if (mineOnly && c.owner !== S.you) continue;
     if (!byBet.has(c.bet)) byBet.set(c.bet, []);
     byBet.get(c.bet).push(c);
@@ -615,7 +640,7 @@ function renderStacks() {
     const ring = owners.map((p) => { const a = (acc / total) * 100; acc += totals.get(p.id); return `${p.color} ${a.toFixed(2)}% ${((acc / total) * 100).toFixed(2)}%`; }).join(', ');
     const mine = totals.has(S.you);
     const el = document.createElement('div');
-    el.className = `stack${mine ? ' mine' : ''}${won ? ' winner' : ''}`;
+    el.className = `stack${mine ? ' mine' : ''}${won ? ' winner' : ''}${chips.some((c) => c.pending) ? ' pending' : ''}`;
     el.dataset.bet = bet;
     el.style.left = `${(it.anchor.x / w) * 100}%`;
     el.style.top = `${(it.anchor.y / h) * 100}%`;
@@ -768,6 +793,8 @@ function attachDrag(el, bet) {
 }
 
 function startDrag(e, el, bet, chip) {
+  const all = e.shiftKey; // Shift-drag takes all of your chips on this spot
+  const allTotal = myChipsOn(bet).reduce((s, c) => s + c.value, 0);
   const start = { x: e.clientX, y: e.clientY };
   let dragging = false;
   let target = null;
@@ -787,7 +814,7 @@ function startDrag(e, el, bet, chip) {
     if (!dragging) {
       if (!bettingOpen()) { cleanup(); toast('No more bets — chips are locked.'); return; }
       dragging = true;
-      ghost.textContent = euro(chip.value);
+      ghost.textContent = euro(all ? allTotal : chip.value);
       ghost.style.setProperty('--pc', me().color);
       ghost.style.setProperty('--pfg', me().fg);
       ghost.hidden = false;
@@ -808,11 +835,11 @@ function startDrag(e, el, bet, chip) {
     cleanup();
     if (!wasDragging) { onBetClick(bet); return; }
     if (t === 'remove') {
-      const r = await act('remove', { chip: chip.id });
-      if (r.ok) toast(`Removed your ${euro(r.removed)} chip from ${betName(bet)}.`);
+      const r = all ? await act('removeBet', { bet }) : await act('remove', { chip: chip.id });
+      if (r.ok) toast(all ? `Removed your ${euro(r.removed)} from ${betName(bet)}.` : `Removed your ${euro(r.removed)} chip from ${betName(bet)}.`);
     } else if (t && t !== bet) {
-      const r = await act('move', { chip: chip.id, to: t });
-      if (r.ok) toast(`Moved your ${euro(chip.value)} chip to ${betName(t)}.`);
+      const r = all ? await act('moveBet', { from: bet, to: t }) : await act('move', { chip: chip.id, to: t });
+      if (r.ok) toast(all ? `Moved your ${euro(r.moved)} to ${betName(t)}.` : `Moved your ${euro(chip.value)} chip to ${betName(t)}.`);
     } else {
       toast('Move cancelled — your bet is unchanged.');
     }
