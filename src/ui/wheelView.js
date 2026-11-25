@@ -32,6 +32,7 @@ export function createWheelView(container) {
   const svg = el('svg', { viewBox: '0 0 300 300', role: 'img', 'aria-label': 'Roulette wheel', class: 'wheel-svg' });
   el('circle', { cx: C, cy: C, r: 149, fill: '#2A1E12', stroke: '#B8913A', 'stroke-width': 2 }, svg);
   const rotor = el('g', {}, svg);
+  const labels = [];
   WHEEL_ORDER.forEach((n, i) => {
     const m = i * STEP;
     const [x1, y1] = polar(R_OUT, m - STEP / 2);
@@ -49,6 +50,7 @@ export function createWheelView(container) {
       'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'wheel-num',
     }, rotor);
     t.textContent = String(n);
+    labels.push({ t, m });
   });
   el('circle', { cx: C, cy: C, r: R_IN, fill: '#13201B', stroke: '#B8913A', 'stroke-width': 1.5 }, rotor);
   el('circle', { cx: C, cy: C, r: 64, fill: '#1C2C25', stroke: '#2F4038', 'stroke-width': 1 }, rotor);
@@ -126,6 +128,17 @@ export function createWheelView(container) {
 
   return {
     element: svg,
+    /**
+     * Small wheels (phones) read numbers along the spokes, like a real wheel's pocket
+     * labels, so each number can be much larger than when written across the narrow pocket.
+     */
+    setRadial(on) {
+      svg.classList.toggle('radial', on);
+      for (const { t, m } of labels) {
+        t.setAttribute('transform', on ? `rotate(${m} ${C} ${C}) rotate(90 ${C} ${C - 125})` : `rotate(${m} ${C} ${C})`);
+        t.setAttribute('y', String(on ? C - 125 : C - 129));
+      }
+    },
     /** Ball resting in pocket `n` (last result), wheel drifting slowly. */
     rest(n) {
       wheelSpeed = -14;
