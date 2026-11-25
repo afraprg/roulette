@@ -1,0 +1,594 @@
+{
+  "spins": 10000000,
+  "generatedAt": "2026-11-25T07:10:10.762Z",
+  "node": "v26.13.1",
+  "seconds": 111.832,
+  "drawSeconds": 6.465,
+  "alpha": 0.001,
+  "counts": [
+    270724,
+    271195,
+    270216,
+    270426,
+    270433,
+    269976,
+    270341,
+    270735,
+    270073,
+    268635,
+    270732,
+    269915,
+    269752,
+    270726,
+    270105,
+    270287,
+    270196,
+    270498,
+    269447,
+    270966,
+    269870,
+    270541,
+    270832,
+    269836,
+    270331,
+    269873,
+    269856,
+    270555,
+    270704,
+    269175,
+    270699,
+    270403,
+    270284,
+    270540,
+    270855,
+    270777,
+    269491
+  ],
+  "proportions": [
+    {
+      "k": "red",
+      "observed": 0.4863567,
+      "expected": 0.4864864864864865,
+      "z": -0.8211417740916812,
+      "p": 0.4115655103700578
+    },
+    {
+      "k": "black",
+      "observed": 0.4865709,
+      "expected": 0.4864864864864865,
+      "z": 0.5340730311775845,
+      "p": 0.5932909604254348
+    },
+    {
+      "k": "green",
+      "observed": 0.0270724,
+      "expected": 0.02702702702702703,
+      "z": 0.884805289315082,
+      "p": 0.3762616594299713
+    },
+    {
+      "k": "odd",
+      "observed": 0.4865059,
+      "expected": 0.4864864864864865,
+      "z": 0.12282670838356742,
+      "p": 0.9022442927344734
+    },
+    {
+      "k": "even",
+      "observed": 0.4864217,
+      "expected": 0.4864864864864865,
+      "z": -0.4098954512973129,
+      "p": 0.6818826228128317
+    },
+    {
+      "k": "low",
+      "observed": 0.4863688,
+      "expected": 0.4864864864864865,
+      "z": -0.7445866893868331,
+      "p": 0.456521594673086
+    },
+    {
+      "k": "high",
+      "observed": 0.4865588,
+      "expected": 0.4864864864864865,
+      "z": 0.4575179464730877,
+      "p": 0.6472987711143118
+    }
+  ],
+  "autocorr": [
+    {
+      "lag": 1,
+      "r": -0.0003422923464782314,
+      "z": -1.082423440514726,
+      "p": 0.2790644348958706
+    },
+    {
+      "lag": 2,
+      "r": -0.00026010822630793154,
+      "z": -0.8225344332795931,
+      "p": 0.4107727907041313
+    },
+    {
+      "lag": 3,
+      "r": -0.0002827754066795746,
+      "z": -0.8942143513878471,
+      "p": 0.3712072196059582
+    },
+    {
+      "lag": 4,
+      "r": 0.0005780462240851717,
+      "z": 1.8279426609692235,
+      "p": 0.0675581528470914
+    },
+    {
+      "lag": 5,
+      "r": -0.00033962139825757565,
+      "z": -1.0739771606250796,
+      "p": 0.28283293569660894
+    },
+    {
+      "lag": 6,
+      "r": 0.00023247380391366737,
+      "z": 0.7351467166905548,
+      "p": 0.46225012121756465
+    },
+    {
+      "lag": 7,
+      "r": 0.0002753616940080534,
+      "z": 0.8707701334277884,
+      "p": 0.3838796769883111
+    },
+    {
+      "lag": 8,
+      "r": 0.000007550440248426031,
+      "z": 0.02387658852203383,
+      "p": 0.9809509955515139
+    },
+    {
+      "lag": 9,
+      "r": 0.00009932141922949357,
+      "z": 0.31408190520564566,
+      "p": 0.7534588520141351
+    },
+    {
+      "lag": 10,
+      "r": 0.0005872683055323184,
+      "z": 1.8571054431097886,
+      "p": 0.06329614924079342
+    }
+  ],
+  "streaks": {
+    "red": {
+      "x2": 9.18285564363498,
+      "df": 11,
+      "longest": 21,
+      "expectedLongest": 21.444312228525074,
+      "obs": [
+        1282826,
+        622933,
+        303140,
+        147838,
+        71959,
+        34998,
+        17066,
+        8228,
+        4028,
+        2057,
+        971,
+        890
+      ],
+      "exp": [
+        1282846.0308372653,
+        624087.2582451561,
+        303610.0175246706,
+        147702.17068767757,
+        71855.11006427558,
+        34956.54003126921,
+        17005.88433953637,
+        8273.132921936613,
+        4024.767367428623,
+        1957.9949355058166,
+        952.5380767325595,
+        902.4044937466354
+      ]
+    },
+    "black": {
+      "x2": 10.7236622538354,
+      "df": 11,
+      "longest": 22,
+      "expectedLongest": 21.444312228525074,
+      "obs": [
+        1282082,
+        623058,
+        303880,
+        148128,
+        72160,
+        35220,
+        16925,
+        8207,
+        3923,
+        1978,
+        949,
+        892
+      ],
+      "exp": [
+        1282846.0308372653,
+        624087.2582451561,
+        303610.0175246706,
+        147702.17068767757,
+        71855.11006427558,
+        34956.54003126921,
+        17005.88433953637,
+        8273.132921936613,
+        4024.767367428623,
+        1957.9949355058166,
+        952.5380767325595,
+        902.4044937466354
+      ]
+    },
+    "zero": {
+      "longest": 4
+    }
+  },
+  "repeats": {
+    "twice": 270027,
+    "thrice": 7382,
+    "zeroTwice": 7408
+  },
+  "edgeTable": [
+    {
+      "type": "straight",
+      "positions": 37,
+      "minEdge": 0.023697999999999997,
+      "maxEdge": 0.032914,
+      "meanEdge": 0.02702702702702704,
+      "maxAbsZ": 3.1888934971414917
+    },
+    {
+      "type": "split",
+      "positions": 60,
+      "minEdge": 0.02454579999999995,
+      "maxEdge": 0.030903400000000025,
+      "meanEdge": 0.027116259999999996,
+      "maxAbsZ": 3.011658717384885
+    },
+    {
+      "type": "street",
+      "positions": 12,
+      "minEdge": 0.02579560000000003,
+      "maxEdge": 0.02866840000000004,
+      "meanEdge": 0.027072400000000007,
+      "maxAbsZ": 1.5846292573765057
+    },
+    {
+      "type": "sixline",
+      "positions": 11,
+      "minEdge": 0.02644780000000002,
+      "maxEdge": 0.028094799999999975,
+      "meanEdge": 0.027149527272727278,
+      "maxAbsZ": 1.526767566511244
+    },
+    {
+      "type": "trio",
+      "positions": 2,
+      "minEdge": 0.02543799999999996,
+      "maxEdge": 0.026360799999999962,
+      "meanEdge": 0.02589939999999996,
+      "maxAbsZ": 1.5340929570858308
+    },
+    {
+      "type": "firstfour",
+      "positions": 1,
+      "minEdge": 0.02569509999999997,
+      "maxEdge": 0.02569509999999997,
+      "meanEdge": 0.02569509999999997,
+      "maxAbsZ": 1.5071368221755752
+    },
+    {
+      "type": "corner",
+      "positions": 22,
+      "minEdge": 0.025912900000000016,
+      "maxEdge": 0.029462499999999947,
+      "meanEdge": 0.027355231818181815,
+      "maxAbsZ": 2.7558499245819226
+    },
+    {
+      "type": "dozen",
+      "positions": 3,
+      "minEdge": 0.02690950000000003,
+      "maxEdge": 0.0272713,
+      "meanEdge": 0.027072399999999996,
+      "maxAbsZ": 0.5500412496658891
+    },
+    {
+      "type": "column",
+      "positions": 3,
+      "minEdge": 0.025704999999999978,
+      "maxEdge": 0.027825699999999953,
+      "meanEdge": 0.02707239999999996,
+      "maxAbsZ": 2.976872100040006
+    },
+    {
+      "type": "red",
+      "positions": 1,
+      "minEdge": 0.02728660000000005,
+      "maxEdge": 0.02728660000000005,
+      "meanEdge": 0.02728660000000005,
+      "maxAbsZ": 0.8211417740916812
+    },
+    {
+      "type": "black",
+      "positions": 1,
+      "minEdge": 0.026858200000000054,
+      "maxEdge": 0.026858200000000054,
+      "meanEdge": 0.026858200000000054,
+      "maxAbsZ": 0.5340730311775845
+    },
+    {
+      "type": "odd",
+      "positions": 1,
+      "minEdge": 0.026988200000000018,
+      "maxEdge": 0.026988200000000018,
+      "meanEdge": 0.026988200000000018,
+      "maxAbsZ": 0.12282670838356742
+    },
+    {
+      "type": "even",
+      "positions": 1,
+      "minEdge": 0.027156599999999975,
+      "maxEdge": 0.027156599999999975,
+      "meanEdge": 0.027156599999999975,
+      "maxAbsZ": 0.4098954512973129
+    },
+    {
+      "type": "low",
+      "positions": 1,
+      "minEdge": 0.02726240000000002,
+      "maxEdge": 0.02726240000000002,
+      "meanEdge": 0.02726240000000002,
+      "maxAbsZ": 0.7445866893868331
+    },
+    {
+      "type": "high",
+      "positions": 1,
+      "minEdge": 0.026882399999999973,
+      "maxEdge": 0.026882399999999973,
+      "meanEdge": 0.026882399999999973,
+      "maxAbsZ": 0.4575179464730877
+    },
+    {
+      "type": "Voisins du Zéro",
+      "positions": 1,
+      "minEdge": 0.02690333333333328,
+      "maxEdge": 0.02690333333333328,
+      "meanEdge": 0.02690333333333328,
+      "maxAbsZ": 0.3658018232297898
+    },
+    {
+      "type": "Tiers du Cylindre",
+      "positions": 1,
+      "minEdge": 0.027078999999999964,
+      "maxEdge": 0.027078999999999964,
+      "meanEdge": 0.027078999999999964,
+      "maxAbsZ": 0.11703005312056153
+    },
+    {
+      "type": "Orphelins",
+      "positions": 1,
+      "minEdge": 0.026705800000000002,
+      "maxEdge": 0.026705800000000002,
+      "meanEdge": 0.026705800000000002,
+      "maxAbsZ": 0.5106497936182854
+    },
+    {
+      "type": "Jeu Zéro",
+      "positions": 1,
+      "minEdge": 0.027117100000000005,
+      "maxEdge": 0.027117100000000005,
+      "meanEdge": 0.027117100000000005,
+      "maxAbsZ": 0.13388224755050182
+    },
+    {
+      "type": "neighbours (all 148)",
+      "positions": 148,
+      "minEdge": 0.025672000000000028,
+      "maxEdge": 0.029303199999999974,
+      "meanEdge": 0.027027027027027032,
+      "maxAbsZ": 2.7652789268595037
+    }
+  ],
+  "engine": {
+    "rounds": 10000000,
+    "bankrolls": 141118,
+    "handle": 558365574,
+    "net": -14109588,
+    "edge": 0.025269444709712707,
+    "se": 0.0010310875254725062,
+    "callRounds": 2313042,
+    "rideOffRounds": 4401657
+  },
+  "checks": [
+    {
+      "group": "Distribution",
+      "name": "Each number 1/37 (chi-square, 36 df)",
+      "p": 0.3868062552546566,
+      "pass": true,
+      "detail": "χ² = 37.81"
+    },
+    {
+      "group": "Distribution",
+      "name": "No single number stands out (max |z|, Bonferroni ×37)",
+      "p": 0.05284284255241712,
+      "pass": true,
+      "detail": "max |z| = 3.19"
+    },
+    {
+      "group": "Distribution",
+      "name": "Red / black / green (chi-square, 2 df)",
+      "p": 0.534074012200275,
+      "pass": true,
+      "detail": "χ² = 1.254"
+    },
+    {
+      "group": "Distribution",
+      "name": "Odd / even / zero (chi-square, 2 df)",
+      "p": 0.6518941530239211,
+      "pass": true,
+      "detail": "χ² = 0.856"
+    },
+    {
+      "group": "Distribution",
+      "name": "Low / high / zero (chi-square, 2 df)",
+      "p": 0.5616063671096259,
+      "pass": true,
+      "detail": "χ² = 1.154"
+    },
+    {
+      "group": "Distribution",
+      "name": "Dozens and zero (chi-square, 3 df)",
+      "p": 0.7979210522479514,
+      "pass": true,
+      "detail": "χ² = 1.014"
+    },
+    {
+      "group": "Distribution",
+      "name": "Columns and zero (chi-square, 3 df)",
+      "p": 0.015280654257250406,
+      "pass": true,
+      "detail": "χ² = 10.425"
+    },
+    {
+      "group": "Distribution",
+      "name": "Wheel quarters (chi-square, 3 df)",
+      "p": 0.5249168925867241,
+      "pass": true,
+      "detail": "χ² = 2.236"
+    },
+    {
+      "group": "Independence",
+      "name": "Number vs number 1 spin earlier (37×37 table, 1296 df)",
+      "p": 0.3972973842327926,
+      "pass": true,
+      "detail": "χ² = 1308.6"
+    },
+    {
+      "group": "Independence",
+      "name": "Number vs number 2 spins earlier (37×37 table, 1296 df)",
+      "p": 0.10240112138792552,
+      "pass": true,
+      "detail": "χ² = 1360.9"
+    },
+    {
+      "group": "Independence",
+      "name": "Serial correlation, lags 1–10 (Bonferroni ×10)",
+      "p": 0.6329614924079342,
+      "pass": true,
+      "detail": "max |r| = 5.87e-4"
+    },
+    {
+      "group": "Independence",
+      "name": "Runs test red / not red",
+      "p": 0.12729604088749016,
+      "pass": true,
+      "detail": "runs 4,993,869 vs 4,996,278, z = -1.52"
+    },
+    {
+      "group": "Independence",
+      "name": "Runs test odd / not odd",
+      "p": 0.909390194957082,
+      "pass": true,
+      "detail": "z = 0.11"
+    },
+    {
+      "group": "Independence",
+      "name": "Runs test low / not low",
+      "p": 0.16548369775594163,
+      "pass": true,
+      "detail": "z = 1.39"
+    },
+    {
+      "group": "Streaks",
+      "name": "Red streak lengths match geometric law (chi-square, 11 df)",
+      "p": 0.60501826854592,
+      "pass": true,
+      "detail": "χ² = 9.18, longest 21 (typical ≈ 21.4)"
+    },
+    {
+      "group": "Streaks",
+      "name": "Black streak lengths match geometric law (chi-square, 11 df)",
+      "p": 0.46669601207271627,
+      "pass": true,
+      "detail": "χ² = 10.72, longest 22 (typical ≈ 21.4)"
+    },
+    {
+      "group": "Streaks",
+      "name": "Same number twice in a row (1/37)",
+      "p": 0.6352562402015206,
+      "pass": true,
+      "detail": "270,027 vs 270,270 expected, z = -0.47"
+    },
+    {
+      "group": "Streaks",
+      "name": "Same number three times in a row (1/1369)",
+      "p": 0.36496815939697186,
+      "pass": true,
+      "detail": "7,382 vs 7,305 expected, z = 0.91"
+    },
+    {
+      "group": "House edge",
+      "name": "Exact edge is 1/37 for all 157 positions and 152 call bets",
+      "p": null,
+      "pass": true,
+      "detail": "0 deviations"
+    },
+    {
+      "group": "House edge",
+      "name": "Simulated edge within sampling error for every position (Bonferroni ×309)",
+      "p": 0.441309144559406,
+      "pass": true,
+      "detail": "worst |z| = 3.19"
+    },
+    {
+      "group": "Game engine",
+      "name": "Edge through the real engine ≈ 2.70%",
+      "p": 0.08827076314441504,
+      "pass": true,
+      "detail": "2.527% ± 0.202% (95% CI), z = -1.70"
+    },
+    {
+      "group": "Game engine",
+      "name": "Every round re-computed independently (36/k − 1)",
+      "p": null,
+      "pass": true,
+      "detail": "0 errors in 10,000,000 rounds"
+    },
+    {
+      "group": "Game engine",
+      "name": "Money conserved and never negative",
+      "p": null,
+      "pass": true,
+      "detail": "0 failures, 0 negative balances"
+    },
+    {
+      "group": "Game engine",
+      "name": "Settling twice never pays twice",
+      "p": null,
+      "pass": true,
+      "detail": "0 failures"
+    },
+    {
+      "group": "No manipulation",
+      "name": "Outcomes ignore what the player covers",
+      "p": 0.335020136147908,
+      "pass": true,
+      "detail": "hit rate z = 0.96"
+    },
+    {
+      "group": "No manipulation",
+      "name": "Outcomes ignore the balance (above vs below €100, 36 df)",
+      "p": 0.5288941755554863,
+      "pass": true,
+      "detail": "χ² = 34.73"
+    }
+  ]
+}
