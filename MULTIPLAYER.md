@@ -33,6 +33,12 @@ Then open the printed `https://….ngrok-free.app/mp` address, create a table an
 Friends just open it on a phone or computer: nothing to install. WebSockets run over the same
 HTTPS tunnel (`wss://`).
 
+The first time a friend opens an ngrok free-plan link in a browser, ngrok may show its own
+notice page ("You are about to visit…"); they tap **Visit Site** once and the table opens.
+
+To check a live tunnel end to end (three browsers through the public address, two rounds):
+`npm run check:ngrok`.
+
 Without ngrok, `npm run share` explains the setup and keeps running locally. Players on the
 same Wi-Fi can join if you start it with `HOST=0.0.0.0 npm run share`.
 
@@ -54,6 +60,7 @@ same Wi-Fi can join if you start it with `HOST=0.0.0.0 npm run share`.
 | Place | click a spot | tap a spot |
 | Remove one chip | right-click your chip (or the spot); drag it onto the red **Drop here to remove** area | long-press → − |
 | Move | drag your chip to another spot (valid spots light up green) | long-press → **Move to…** → tap the new spot |
+| Move or remove your whole stack | Shift-drag | long-press → Move to… / Remove all mine |
 | See who bet on a spot | hover it, or click the number badge on the stack | long-press |
 | Without gestures | **My bets** list (−€5, Remove), keyboard: Tab · Enter adds · Delete removes | same |
 
@@ -82,10 +89,25 @@ browser ──HTTPS/WSS──▶ ngrok ──▶ node server/server.js  (static 
 - **Unchanged rules.** Multiplayer reuses `src/rng.js`, `src/bets.js`, `src/payout.js` and
   `src/announced.js` without modification. Single player (`/`) works as before.
 
+## Running it in public: limits and protections
+
+| Protection | Setting |
+|---|---|
+| WebSocket origin check | only pages from the same host (or `PUBLIC_URL`) may connect |
+| Connections | 1,000 total, 30 per address (real address from ngrok's `X-Forwarded-For`, trusted only from the local agent) |
+| Tables | 200 at once, 10 new tables per address per hour (the host computer itself is exempt) |
+| Messages | 4 KB max, 60 per 2 s per connection; snapshots coalesced (≤ 25 per second per table) |
+| Memory | ≤ 150 chips per player; a full server (200 tables × 10 players at the cap) ≈ 110 MB |
+| Idle | sockets that never join close after 10 min; empty tables after 10 min; idle seats after 10 min |
+| Sessions | invitation id ≠ session token; tokens only ever sent to their owner; retried create/join reuse the same seat |
+| Files | only `index.html`, `mp.html`, the CSS and `src/` are served; CSP, no-referrer, no framing |
+
 ## Tests
 
 ```bash
 npm run test:mp     # room logic + real-server integration (2, 4, 6, 10 players, latency)
 npm run e2e:mp      # browsers: several people at one table (Chromium, WebKit)
+npm run e2e:resilience  # HTTPS tunnel, cross-site refusal, offline phone, frozen tab, pending chips
+npm run check:ngrok     # live public tunnel (needs ngrok logged in)
 npm test            # everything, including the single-player regression suite
 ```

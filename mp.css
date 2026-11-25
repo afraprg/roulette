@@ -64,6 +64,12 @@
 .stack-total { width: 24px; height: 24px; border-radius: 50%; background: #0B110F; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .stack-badge { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; border: 0; background: #EDEBE4; color: #0B110F;
   font: 700 10px Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer; }
+.stack.pending { animation: pending 0.9s ease-in-out infinite alternate; }
+@keyframes pending { from { opacity: 1; } to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .stack.pending { animation: none; opacity: .7; } }
+.stack-badge::before { content: ""; position: absolute; inset: -5px; } /* larger click target than it looks */
+/* Phone layout: spots are narrow and details open with a long-press, so the badge must never steal a tap. */
+.vertical .stack-badge { pointer-events: none; }
 .vertical .stack { width: 28px; height: 28px; margin: -14px 0 0 -14px; }
 .vertical .stack-total { width: 21px; height: 21px; font-size: 9px; }
 body.dragging, body.dragging * { cursor: grabbing !important; }

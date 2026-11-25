@@ -228,7 +228,7 @@ async function run(name, type) {
     await clickAt(host, '#spin-btn');
     await until(guests[0], () => window.__mp.state.round.phase === 'spinning');
     await guests[0].reload();
-    await until(guests[0], () => window.__mp?.state?.round.phase !== 'betting');
+    await until(guests[0], () => window.__mp?.state && window.__mp.state.round.phase !== 'betting');
     const after = await st(guests[0]);
     check(after.round.outcome === server().round.outcome, 'reload mid-spin: same outcome');
     for (const p of everyone) await until(p, () => window.__mp.state.round.phase === 'result', null, 10000);
@@ -246,6 +246,13 @@ async function run(name, type) {
     check(server().check() === null, 'server money check at the end', server().check());
   } catch (e) {
     cur.failures.push(`exception: ${e.stack?.split('\n').slice(0, 3).join(' | ')}`);
+    for (const { label, page } of pages) {
+      try {
+        const info = await page.evaluate(() => ({ screens: ['lobby', 'join', 'notice', 'table'].filter((id) => !document.getElementById(id).hidden), notice: document.getElementById('notice-title')?.textContent, bets: document.querySelectorAll('#board .bet').length, w: innerWidth }));
+        cur.failures.push(`  ${label}: ${JSON.stringify(info)}`);
+        await page.screenshot({ path: join(SHOTS, `debug-${name}-${label}.png`) });
+      } catch { /* page closed */ }
+    }
   } finally {
     await browser.close();
     await app.close();

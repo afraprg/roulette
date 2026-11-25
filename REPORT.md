@@ -149,3 +149,43 @@ details on demand). See `MULTIPLAYER.md` for setup and architecture.
 - State lives in server memory: restarting the server ends all tables (by design, no database).
 - The host may switch modes or settings only while betting is open; players who leave and come
   back with the link start a fresh seat with €100.
+
+---
+
+## 7. Production-readiness review (version 3.1)
+
+### Fixed (no visual redesign)
+| Finding | Severity | Fix |
+|---|---|---|
+| A connection lost after "join"/"create" reached the server but before the reply caused the retry to make a **second seat** (or second table); on a full table the player could not get in | High | Create/join carry a random attempt key; a retry returns the original seat. Covered by the network test |
+| No WebSocket origin check (another website could open sockets from a visitor's browser) | Medium | Same-host / `PUBLIC_URL` origin check |
+| No per-address connection cap or table-creation limit | Medium | 30 sockets per address, 10 tables per address per hour, 1,000 sockets total |
+| Every action broadcast a full snapshot to every player (bursts multiplied traffic) | Medium | Snapshots coalesced every 40 ms; chips capped at 150 per player (snapshot ≤ ~104 KB) |
+| Phones that lock or background a tab could keep a dead socket open | Medium | Reconnect on `visibilitychange` / `online` / `pageshow` / focus, ping with 4 s timeout replaces dead sockets |
+| On slow mobile networks a tap showed nothing until the server answered | UX friction | Chips appear at once as “pending” and are withdrawn with a message if refused |
+| Moving or removing a whole stack needed the inspector | UX friction | Shift-drag acts on all your chips on that spot |
+| The stack badge was hard to hit on desktop; enlarging it then stole taps on narrow phone spots | UX friction | Slightly larger desktop hit area; badge ignores taps on the phone layout (long-press opens details) |
+| Unseated sockets could stay open forever | Low | Closed after 10 minutes |
+
+### Verification
+| Check | Result |
+|---|---|
+| `npm test` (97 tests: rules, payouts, single player, room logic, integration, security, network) | 97 / 97 |
+| Network test: 6 players, 150–350 ms latency each way, connections cut every 0.8–3.3 s, 5 rounds | 4 consecutive passes (11–55 cuts per run): one number per round on every client, no duplicate chips from re-sent actions, money conserved, all clients converge |
+| Security test | origin refusal, per-address caps, table-creation limit, token isolation, invitation URL contents, no file leaks or traversal, snapshot coalescing, memory (200 × 10 players at the chip cap ≈ 108 MB) |
+| Resilience browsers (`scripts/mp-resilience-e2e.js`) | Chromium 12 / WebKit 10 checks pass: HTTPS tunnel with `wss://`, invitation URL is the public HTTPS address without token, cross-site socket refused, pending chip visible at once, Shift-drag, phone offline during a round catches up, frozen tab (Chromium) catches up |
+| Multiplayer browsers (`scripts/mp-e2e.js`) | Chromium 40 / WebKit 39 checks pass |
+| Single-player browsers | Chromium / WebKit 599 checks each |
+| **Live ngrok tunnel** (`scripts/ngrok-check.js`) | Real public HTTPS address; Chromium desktop, WebKit phone and Chromium phone seated through it; two rounds; same number on every device; click → confirmed chip 98–173 ms |
+| Validated engine | `src/rng.js`, `bets.js`, `payout.js`, `wheel.js`, `announced.js`, `game.js`, `dealer.js` unchanged |
+
+### Limitations
+- The live ngrok test ran three browsers on this computer through the public internet; it did not use separate physical devices or mobile networks, and no real iPhone/Android or Safari app was available. Mobile networks were simulated (latency, drops, offline, frozen tab).
+- Firefox still cannot be launched by Playwright on this macOS version.
+- ngrok's free plan may show its own one-time notice page to first-time visitors.
+- Server memory is the only store: restarting the server ends every table.
+
+### Proposed, awaiting approval (see the design canvas, “Proposal: more chips, chip totals, table restart”)
+- **Out of chips:** an in-place “Get €100 more chips” prompt (host can disable top-ups), announced to the table.
+- **Separate totals:** chips received (start + top-ups) and result (chips now − received) per player.
+- **Host restart:** confirmed reset of the whole table to €100 each, only while betting is open.

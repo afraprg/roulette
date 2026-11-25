@@ -1,0 +1,19 @@
+{
+  "checks": [
+    "invitation link is the public ngrok address",
+    "invitation link has no session token",
+    "three browsers seated through the public tunnel",
+    "round 1: every device shows the same number",
+    "round 1: money conserved",
+    "round 2: every device shows the same number",
+    "round 2: money conserved"
+  ],
+  "failures": [],
+  "url": "https://<tunnel>.ngrok-free.app",
+  "rtts": [
+    173,
+    100,
+    98
+  ],
+  "interstitial": false
+}
