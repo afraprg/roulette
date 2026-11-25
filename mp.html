@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070A0C">
   <title>Roulette · Play with friends</title>
   <meta name="description" content="Private multiplayer European roulette with virtual chips. No sign-up, no real money.">
   <link rel="stylesheet" href="/styles.css">
@@ -14,7 +15,7 @@
   <div id="lobby" class="start" hidden>
     <form id="create-form" class="start-card" novalidate aria-labelledby="create-title">
       <div class="brand">
-        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="#E8B84A" stroke-width="2"/><circle cx="18" cy="18" r="10" fill="none" stroke="#E8B84A" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="18" cy="18" r="3" fill="#E8B84A"/></svg>
+        <svg class="brand-mark" width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2.6 3.94"/><path d="M20 9.5v21M9.5 20h21" stroke="currentColor" stroke-width="1.3"/><circle cx="20" cy="20" r="3.4" fill="currentColor"/></svg>
         <div><div class="brand-name">Roulette</div><div class="brand-sub">European · single zero</div></div>
       </div>
       <div class="tabs-inline" role="navigation" aria-label="How to play">
@@ -45,7 +46,10 @@
   <!-- Join from an invitation link -->
   <div id="join" class="start" hidden>
     <form id="join-form" class="start-card" novalidate aria-labelledby="join-title">
-      <div class="brand"><svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="#E8B84A" stroke-width="2"/><circle cx="18" cy="18" r="10" fill="none" stroke="#E8B84A" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="18" cy="18" r="3" fill="#E8B84A"/></svg><div class="brand-name">Roulette</div></div>
+      <div class="brand">
+        <svg class="brand-mark" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2.6 3.94"/><path d="M20 9.5v21M9.5 20h21" stroke="currentColor" stroke-width="1.3"/><circle cx="20" cy="20" r="3.4" fill="currentColor"/></svg>
+        <div class="brand-name">Roulette</div>
+      </div>
       <div id="join-avatars" class="avatars" aria-hidden="true"></div>
       <h1 id="join-title">You’re invited to a roulette table</h1>
       <p id="join-sub" class="muted"></p>
@@ -65,61 +69,85 @@
       <p id="notice-text" class="muted"></p>
       <div class="dialog-actions" style="justify-content: flex-start">
         <button type="button" id="notice-action" class="btn btn-gold" hidden></button>
-        <a href="/mp" class="btn btn-dark" id="notice-new">Open a new table</a>
+        <a href="/mp" class="btn btn-glass" id="notice-new">Open a new table</a>
       </div>
     </div>
   </div>
 
   <!-- The shared table -->
   <div id="table" class="game" hidden>
-    <header class="topbar">
-      <div class="table-title">
-        <div class="brand-name" id="table-name">Table</div>
-        <div class="brand-sub" id="table-sub"></div>
+    <header class="hud">
+      <div class="brand table-title">
+        <svg class="brand-mark" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2.6 3.94"/><path d="M20 9.5v21M9.5 20h21" stroke="currentColor" stroke-width="1.3"/><circle cx="20" cy="20" r="3.4" fill="currentColor"/></svg>
+        <div>
+          <div class="brand-name" id="table-name">Table</div>
+          <div class="brand-sub" id="table-sub"></div>
+        </div>
       </div>
-      <div class="stats">
-        <button type="button" id="invite-btn" class="btn btn-outline-gold">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
-          <span class="hide-sm">Copy invitation link</span>
-        </button>
-        <div class="stat"><span class="stat-label">My balance</span><span class="stat-value"><span id="my-balance">€100</span> <span id="my-delta" class="delta"></span></span></div>
+      <div class="hud-stats">
+        <div class="stat stat-main"><span class="stat-label">Balance</span><span class="stat-value"><span id="my-balance">€100</span><span id="my-delta" class="delta"></span></span></div>
         <div class="stat"><span class="stat-label">My bets</span><span class="stat-value" id="my-table">€0</span></div>
-        <div class="stat hide-sm" title="Chips now (balance + on table) minus chips received"><span class="stat-label">My result</span><span class="stat-value" id="my-result">€0</span></div>
-        <button type="button" id="settings-btn" class="btn btn-ghost" aria-label="Table settings" hidden>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <div class="stat hide-sm" title="Chips now (balance + on table) minus chips received"><span class="stat-label">Result</span><span class="stat-value" id="my-result">€0</span></div>
+      </div>
+      <div class="hud-actions">
+        <button type="button" id="invite-btn" class="btn btn-outline-gold hud-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+          <span class="hide-sm">Invite</span>
         </button>
-        <button type="button" id="leave-btn" class="btn btn-ghost"><span>Leave</span></button>
+        <button type="button" id="sound-btn" class="icon-btn" aria-pressed="true" aria-label="Turn sound off">
+          <svg class="ico ico-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <svg class="ico ico-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6"/><path d="m21 9-5 6"/></svg>
+        </button>
+        <button type="button" id="settings-btn" class="icon-btn" aria-label="Table settings" hidden>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        </button>
+        <button type="button" id="leave-btn" class="icon-btn leave-btn" aria-label="Leave the table" title="Leave the table">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+        </button>
       </div>
     </header>
 
     <div id="conn-banner" class="conn-banner" role="status" hidden>Reconnecting… your seat and bets are kept.</div>
 
+    <section class="seats players-card" aria-label="Players at the table">
+      <ul id="players" class="players"></ul>
+    </section>
+
     <div class="layout">
       <aside class="side">
-        <section class="card wheel-card" aria-label="Wheel">
-          <div class="wheel-row">
-            <div id="wheel" class="wheel-wrap"></div>
-            <div class="wheel-info">
-              <div class="pill"><span class="dot" id="status-dot"></span><span id="status-text">Place your bets</span></div>
+        <section class="wheel-card" aria-label="Wheel">
+          <div class="wheel-stage"><div id="wheel" class="wheel-wrap"></div></div>
+          <div class="wheel-info">
+            <div class="plaque" aria-live="polite">
+              <div class="plaque-main"><span class="dot" id="status-dot"></span><span id="status-text">Place your bets</span></div>
+              <p class="plaque-sub"><span id="cd-title"></span> <strong id="cd-time" class="cd-time"></strong></p>
+              <div class="cd-bar" aria-hidden="true"><div id="cd-fill"></div></div>
+            </div>
+            <div class="history-block">
+              <span class="eyebrow">Last numbers</span>
               <ol id="history" class="history" aria-label="Recent winning numbers, latest first"></ol>
             </div>
           </div>
         </section>
-        <section class="card players-card" aria-label="Players at the table">
-          <div class="card-head"><span class="eyebrow" id="players-title">Players</span><span class="muted small" id="ready-count"></span></div>
-          <ul id="players" class="players"></ul>
-        </section>
-        <section class="card result-card" id="result-card" aria-live="polite" hidden>
+
+        <section class="slip-card result-card" id="result-card" aria-live="polite" hidden>
+          <span class="sheet-handle" aria-hidden="true"></span>
           <div class="result-head">
             <span id="result-badge" class="result-badge"></span>
-            <div class="stack-4"><strong id="result-props"></strong><span class="muted small">Same number on every screen · settled once by the table</span></div>
+            <div class="result-copy"><strong id="result-net" class="result-net"></strong><span id="result-props" class="muted small"></span></div>
           </div>
           <ul id="results" class="results"></ul>
+        </section>
+
+        <section class="mybets-card" aria-labelledby="mybets-title">
+          <div class="card-head"><span class="eyebrow" id="mybets-title">My bets</span></div>
+          <ul id="mybets" class="mybets"></ul>
+          <p id="mybets-empty" class="muted small">No chips on the table yet.</p>
         </section>
       </aside>
 
       <main class="main">
-        <section class="card topup" id="topup" role="dialog" aria-labelledby="topup-title" hidden>
+        <section class="topup" id="topup" role="dialog" aria-labelledby="topup-title" hidden>
           <span class="sheet-handle" aria-hidden="true"></span>
           <strong id="topup-title" class="topup-title">You’re out of chips</strong>
           <p id="topup-text" class="topup-text">Take another €100 in virtual chips and keep playing at this table. Your seat and colour stay the same.</p>
@@ -130,23 +158,17 @@
           </div>
           <div class="topup-actions">
             <button type="button" id="topup-btn" class="btn btn-gold btn-lg">Get €100 more chips</button>
-            <button type="button" id="topup-later" class="btn btn-dark">Just watch for now</button>
+            <button type="button" id="topup-later" class="btn btn-glass">Just watch for now</button>
           </div>
           <p class="muted small">Virtual chips only — no real money, no prizes. The table sees when you take more chips.</p>
         </section>
 
-        <section class="card countdown" aria-live="polite">
-          <div class="countdown-main">
-            <div class="countdown-top"><strong id="cd-title">Place your bets</strong><span id="cd-time" class="cd-time"></span></div>
-            <div class="cd-bar"><div id="cd-fill"></div></div>
-          </div>
-          <div class="countdown-actions">
-            <button type="button" id="start-btn" class="btn btn-dark" hidden>Start now</button>
-            <button type="button" id="spin-btn" class="btn btn-gold spin-btn" hidden>Spin</button>
-          </div>
-          <div class="countdown-toggles">
-            <label class="mini-switch"><input type="checkbox" role="switch" id="mine-only" class="switch"><span>Show only my bets</span></label>
-            <label class="mini-switch"><input type="checkbox" role="switch" id="ride-switch" class="switch" checked><span>Keep my winning bets on the table</span></label>
+        <section class="toolbar table-bar" aria-label="Table options">
+          <div class="bar-history"><span class="eyebrow">Last numbers</span><ol id="history-top" class="history" aria-label="Recent winning numbers, latest first"></ol></div>
+          <span id="ready-count" class="eyebrow ready-count"></span>
+          <div class="toggles">
+            <label class="mini-switch"><span>Only my bets</span><input type="checkbox" role="switch" id="mine-only" class="switch"></label>
+            <label class="mini-switch" title="Off: winning stakes come back to your balance with the winnings"><span>Keep winners<span class="hide-sm"> on the table</span></span><input type="checkbox" role="switch" id="ride-switch" class="switch" checked></label>
           </div>
         </section>
 
@@ -155,50 +177,52 @@
           <button type="button" role="tab" id="tab-track" aria-selected="false">Racetrack</button>
         </div>
 
-        <section class="felt" id="felt" aria-label="Shared betting table">
-          <div id="board" class="board"></div>
-          <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
-        </section>
+        <div class="felt-surface">
+          <section class="felt" id="felt" aria-label="Shared betting table">
+            <div id="board" class="board"></div>
+            <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+          </section>
 
-        <section class="felt racetrack-card" id="racetrack-card" aria-label="Racetrack call bets">
-          <div class="track-head">
-            <div class="stack-2"><span class="eyebrow light">Racetrack · call bets</span><span class="small light hide-sm">Click a number for it and its neighbours, or a sector for the whole call bet.</span></div>
-            <div class="stepper" role="group" aria-label="Neighbours each side">
-              <span class="small strong">Neighbours</span>
-              <button type="button" id="nb-minus" aria-label="Fewer neighbours">−</button>
-              <span id="nb-count">2</span>
-              <button type="button" id="nb-plus" aria-label="More neighbours">+</button>
+          <section class="felt racetrack-card" id="racetrack-card" aria-label="Racetrack call bets">
+            <div class="track-head">
+              <span class="eyebrow light track-title">Racetrack</span>
+              <div class="track-info"><span class="small">Tap a number to bet it with its neighbours, or a sector for the whole call bet.</span></div>
+              <div class="stepper" role="group" aria-label="Neighbours each side">
+                <span class="small strong">Neighbours</span>
+                <button type="button" id="nb-minus" aria-label="Fewer neighbours">−</button>
+                <span id="nb-count">2</span>
+                <button type="button" id="nb-plus" aria-label="More neighbours">+</button>
+              </div>
             </div>
-          </div>
-          <div class="track-scroll"><div id="track" class="track"></div></div>
-          <div class="sector-buttons show-sm">
-            <button type="button" class="btn btn-felt" data-call="voisins">Voisins · 9 chips</button>
-            <button type="button" class="btn btn-felt" data-call="tiers">Tiers · 6 chips</button>
-            <button type="button" class="btn btn-felt" data-call="orphelins">Orphelins · 5 chips</button>
-            <button type="button" class="btn btn-felt" data-call="jeuzero">Jeu Zéro · 4 chips</button>
-          </div>
-        </section>
-
-
-        <section class="card mybets-card" aria-labelledby="mybets-title">
-          <div class="card-head"><span class="eyebrow" id="mybets-title">My bets</span><span class="muted small">Keyboard: Tab to a spot · Enter adds · Delete removes your last chip</span></div>
-          <ul id="mybets" class="mybets"></ul>
-          <p id="mybets-empty" class="muted small">No chips on the table yet.</p>
-        </section>
+            <div class="track-scroll"><div id="track" class="track"></div></div>
+            <div class="sector-buttons show-sm">
+              <button type="button" class="btn btn-felt" data-call="voisins">Voisins · 9 chips</button>
+              <button type="button" class="btn btn-felt" data-call="tiers">Tiers · 6 chips</button>
+              <button type="button" class="btn btn-felt" data-call="orphelins">Orphelins · 5 chips</button>
+              <button type="button" class="btn btn-felt" data-call="jeuzero">Jeu Zéro · 4 chips</button>
+            </div>
+          </section>
+        </div>
       </main>
     </div>
 
-    <section class="card controls" aria-label="My chips and actions">
-      <div class="rack-block">
-        <span class="eyebrow hide-sm" id="rack-label">My chips</span>
-        <div id="rack" class="rack" role="group" aria-label="Chip value"></div>
-      </div>
-      <div class="actions">
-        <button type="button" id="undo-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
-        <button type="button" id="clear-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Clear mine</span></button>
-        <button type="button" id="repeat-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Repeat</span></button>
-        <button type="button" id="ready-btn" class="btn ready-btn" aria-pressed="false">I’m ready</button>
-        <button type="button" id="topup-open" class="btn btn-gold" hidden>Get €100 chips</button>
+    <section class="dock controls" aria-label="My chips and actions">
+      <div class="dock-inner">
+        <div class="rack-block">
+          <span class="rack-label hide-sm" id="rack-label">My chips</span>
+          <div id="rack" class="rack" role="group" aria-label="Chip value"></div>
+        </div>
+        <div class="actions">
+          <button type="button" id="undo-btn" class="btn btn-glass act"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
+          <button type="button" id="clear-btn" class="btn btn-glass act"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Clear</span></button>
+          <button type="button" id="repeat-btn" class="btn btn-glass act"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Repeat</span></button>
+        </div>
+        <div class="primary">
+          <button type="button" id="topup-open" class="btn btn-gold" hidden>Get €100 chips</button>
+          <button type="button" id="ready-btn" class="btn ready-btn" aria-pressed="false">I’m ready</button>
+          <button type="button" id="start-btn" class="btn btn-outline-gold start-now" hidden>Start now</button>
+          <button type="button" id="spin-btn" class="btn btn-gold spin-btn" hidden>Spin</button>
+        </div>
       </div>
       <div id="dropzone" class="dropzone" hidden aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
@@ -217,7 +241,7 @@
     <ul id="insp-others" class="insp-list"></ul>
     <div class="insp-actions">
       <button type="button" id="insp-remove-all" class="btn btn-danger-outline">Remove all mine</button>
-      <button type="button" id="insp-move" class="btn btn-dark">Move to…</button>
+      <button type="button" id="insp-move" class="btn btn-glass">Move to…</button>
     </div>
   </div>
   <div id="scrim" class="scrim" hidden></div>
@@ -242,7 +266,7 @@
         <button type="button" id="restart-open" class="btn btn-danger-outline">Restart table…</button>
       </div>
       <p class="muted small">Changes apply while betting is open.</p>
-      <div class="dialog-actions"><button value="cancel" class="btn btn-dark">Cancel</button><button value="save" class="btn btn-gold">Save</button></div>
+      <div class="dialog-actions"><button value="cancel" class="btn btn-glass">Cancel</button><button value="save" class="btn btn-gold">Save</button></div>
     </form>
   </dialog>
 
@@ -250,7 +274,7 @@
     <form method="dialog" class="stack-12">
       <h2 id="restart-title">Restart for all players?</h2>
       <p class="muted" id="restart-text">Everyone goes back to €100 and the history is cleared. This can’t be undone.</p>
-      <div class="dialog-actions"><button value="cancel" class="btn btn-dark">Cancel</button><button value="restart" class="btn btn-danger">Restart table</button></div>
+      <div class="dialog-actions"><button value="cancel" class="btn btn-glass">Cancel</button><button value="restart" class="btn btn-danger">Restart table</button></div>
     </form>
   </dialog>
 
@@ -258,7 +282,7 @@
     <form method="dialog" class="stack-12">
       <h2 id="leave-title">Leave the table?</h2>
       <p class="muted" id="leave-text">Your chips come back to you and your seat is freed. You can join again with the invitation link, starting from €100.</p>
-      <div class="dialog-actions"><button value="cancel" class="btn btn-dark">Stay</button><button value="leave" class="btn btn-gold">Leave</button></div>
+      <div class="dialog-actions"><button value="cancel" class="btn btn-glass">Stay</button><button value="leave" class="btn btn-gold">Leave</button></div>
     </form>
   </dialog>
 

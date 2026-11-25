@@ -1,9 +1,11 @@
 // Multiplayer client. Renders whatever the server says; every change is a request.
 
 import { createConnection, randomId } from './net.js';
-import { buildLayout, boardSize } from '../ui/layout.js';
+import { buildLayout, boardSize, chipAnchor } from '../ui/layout.js';
 import { buildTrack, trackSize } from '../ui/racetrack.js';
 import { createWheelView } from '../ui/wheelView.js';
+import { sound, bindSoundButton } from '../ui/sound.js';
+import { setMoney, createWheelFocus } from '../ui/fx.js';
 import { getBet } from '../bets.js';
 import { expandAnnounced, NEIGHBOUR_RANGE } from '../announced.js';
 import { colorOf, describeNumber } from '../wheel.js';
@@ -13,7 +15,7 @@ const euro = (n) => `€${n.toLocaleString('en-US')}`;
 const signed = (n) => (n > 0 ? `+${euro(n)}` : n < 0 ? `−${euro(-n)}` : '€0');
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const CHIPS = [1, 5, 10, 25, 50];
-const COLOR_HEX = { red: '#B3232B', black: '#17191B', green: '#11804A' };
+const COLOR_HEX = { red: '#B81D2A', black: '#15171A', green: '#0F8A50' };
 const SESSION_KEY = (invite) => `roulette.mp.${invite}`;
 const LONG_PRESS_MS = 500;
 
@@ -29,6 +31,8 @@ let orientation = null;
 let itemByBet = new Map();
 let wheel = null;
 let wheelKey = '';
+let prevPhase = null;
+let shownHistory = null;
 let mobileTab = 'table';
 let moveFrom = null; // "Move to…" mode: bet id we are moving from
 let inspectBet = null;
@@ -39,7 +43,10 @@ let pending = [];
 let pendingSeq = 0;
 let topupDismissed = false; // "Just watch for now"
 let lastEventSeq = null; // table announcements already shown
-const mq = matchMedia('(max-width: 760px)');
+// Phone layout (vertical table); must match the phone media query in styles.css.
+const mq = matchMedia('(max-width: 760px) and (min-height: 521px), (max-width: 559px)');
+const wheelFocus = createWheelFocus();
+let stackTotals = new Map(); // bet -> total shown last time, to animate only what changed
 // The browser fires 'contextmenu' after a touch long-press too; only a real right-click removes.
 let lastPointerType = 'mouse';
 document.addEventListener('pointerdown', (e) => { lastPointerType = e.pointerType; }, true);
@@ -132,8 +139,11 @@ function showJoin() {
 
 function showTable() {
   screen('table');
-  wheel ??= createWheelView($('wheel'));
-  wheel.setRadial(mq.matches);
+  wheel ??= createWheelView($('wheel'), {
+    onTick: (strength) => sound.tick(strength),
+    onLand: () => sound.land(),
+    onRoll: (level) => sound.roll(level),
+  });
   buildBoard(true);
 }
 
@@ -214,8 +224,8 @@ async function act(type, payload = {}, { quiet = false } = {}) {
 function avatar(name, color, fg) {
   const s = document.createElement('span');
   s.className = 'avatar';
-  s.style.background = color;
-  s.style.color = fg;
+  s.style.setProperty('--pc', color);
+  s.style.setProperty('--pfg', fg);
   s.textContent = (name[0] ?? '?').toUpperCase();
   return s;
 }
@@ -325,6 +335,7 @@ async function onBetClick(betId) {
   }
   if (!bettingOpen()) { toast(S?.me?.waiting ? 'You join at the next betting round.' : 'No more bets — wait for the next round.'); return; }
   if (selectedChip > me().balance) { toast('Not enough balance for that chip.'); return; }
+  sound.chip();
   await withPending([{ bet: betId, value: selectedChip }], () => act('place', { bet: betId, value: selectedChip }));
 }
 
@@ -348,7 +359,7 @@ async function removeOne(betId, value) {
   if (!myChipsOn(betId).length) { toast(`You have no chips on ${betName(betId)}.`); return; }
   if (!bettingOpen()) { toast('No more bets — chips are locked.'); return; }
   const r = await act('removeOne', { bet: betId, ...(value ? { value } : {}) });
-  if (r.ok) toast(`Removed your ${euro(r.removed)} chip from ${betName(betId)}.`);
+  if (r.ok) { sound.lift(); toast(`Removed your ${euro(r.removed)} chip from ${betName(betId)}.`); }
 }
 
 function preview(item) {
@@ -456,6 +467,7 @@ async function placeCall(key, opts = {}) {
   const call = expandAnnounced(key, opts);
   if (call.units * selectedChip > me().balance) { toast(`${call.label} needs ${euro(call.units * selectedChip)}.`); return; }
   const chips = call.chips.flatMap((c) => Array.from({ length: c.units }, () => ({ bet: c.betId, value: selectedChip })));
+  sound.sweep();
   const r = await withPending(chips, () => act('placeCall', { key, value: selectedChip, ...opts }));
   if (r.ok) toast(`${r.label}: ${r.chips.length} chips × ${euro(selectedChip)}.`);
 }
@@ -471,16 +483,18 @@ function render() {
   document.body.dataset.phase = phase;
   document.body.classList.toggle('show-track', mobileTab === 'track');
   document.body.classList.toggle('is-host', isHost());
+  document.body.classList.toggle('show-result', phase === 'result');
 
   // Header
   $('table-name').textContent = S.room.name;
   const seated = S.players.length;
   $('table-sub').textContent = `${S.room.settings.mode === 'live' ? `Live dealer · ${S.room.settings.bettingSeconds} s` : 'Manual spin'} · ${seated} of ${S.room.settings.maxPlayers} players`;
-  $('my-balance').textContent = euro(m.balance);
-  $('my-table').textContent = euro(m.onTable);
+  setMoney($('my-balance'), m.balance);
+  setMoney($('my-table'), m.onTable, { animate: false });
   const res = phase === 'result' ? S.me.lastResult : null;
   $('my-delta').textContent = res && res.roundId === S.round.id && res.net ? signed(res.net) : '';
   $('my-delta').className = `delta ${res?.net > 0 ? 'pos' : 'neg'}`;
+  document.body.dataset.outcome = res && res.roundId === S.round.id ? (res.net > 0 ? 'win' : res.net < 0 ? 'lose' : 'even') : '';
   $('settings-btn').hidden = !isHost();
   const myTotal = m.balance + m.onTable - m.received;
   $('my-result').textContent = signed(myTotal);
@@ -504,19 +518,18 @@ function render() {
   // Players
   const readyable = S.players.filter((p) => p.connected && !p.waiting);
   const readyN = readyable.filter((p) => p.ready).length;
-  $('players-title').textContent = `Players · ${seated}`;
   $('ready-count').textContent = phase === 'betting' ? `${readyN} of ${readyable.length} ready` : '';
   $('players').replaceChildren(...S.players.map((p) => {
     const li = document.createElement('li');
-    li.className = `player${p.id === S.you ? ' you' : ''}${p.connected ? '' : ' away'}`;
+    const seatWon = phase === 'result' && p.result?.net > 0;
+    li.className = `player${p.id === S.you ? ' you' : ''}${p.connected ? '' : ' away'}${p.ready && phase === 'betting' && p.connected && !p.waiting ? ' is-ready' : ''}${seatWon ? ' won' : ''}`;
     const av = avatar(p.name, p.color, p.fg);
     const mid = document.createElement('div');
     mid.className = 'player-mid';
     const nm = document.createElement('span');
     nm.className = 'player-name';
-    nm.textContent = p.name;
-    const tags = [p.id === S.you ? 'YOU' : '', p.host ? 'HOST' : ''].filter(Boolean).join(' · ');
-    if (tags) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tags; nm.append(' ', t); }
+    nm.append(Object.assign(document.createElement('span'), { className: 'pn', textContent: p.id === S.you ? 'You' : p.name, title: p.name }));
+    if (p.host) nm.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: 'HOST' }));
     const st = document.createElement('span');
     st.className = 'player-status';
     if (!p.connected) { st.textContent = 'Reconnecting… seat kept'; st.classList.add('warn'); }
@@ -531,6 +544,7 @@ function render() {
     mid.append(nm, st, rec);
     const right = document.createElement('div');
     right.className = 'player-right';
+    right.dataset.name = p.id === S.you ? 'You' : p.name;
     const bal = document.createElement('strong');
     bal.textContent = euro(p.balance);
     const sub = document.createElement('span');
@@ -547,7 +561,7 @@ function render() {
   const live = S.room.settings.mode === 'live';
   $('start-btn').hidden = !(isHost() && live && phase === 'betting');
   $('start-btn').disabled = !(readyable.length && readyN === readyable.length);
-  $('start-btn').textContent = `Start now · ${readyN} of ${readyable.length} ready`;
+  $('start-btn').replaceChildren('Start now', Object.assign(document.createElement('span'), { className: 'start-count', textContent: ` · ${readyN} of ${readyable.length} ready` }));
   $('spin-btn').hidden = !(isHost() && !live && phase === 'betting');
   $('ride-switch').checked = S.me.ride;
   $('ride-switch').disabled = phase === 'spinning';
@@ -563,7 +577,7 @@ function render() {
       b.dataset.value = String(v);
       b.textContent = euro(v);
       b.setAttribute('aria-label', `${euro(v)} chip`);
-      b.addEventListener('click', () => { selectedChip = v; render(); });
+      b.addEventListener('click', () => { selectedChip = v; sound.click(); render(); });
       return b;
     }));
   }
@@ -617,17 +631,40 @@ function render() {
   const key = `${S.round.id}:${phase}`;
   if (key !== wheelKey) {
     wheelKey = key;
+    const hadKey = prevPhase !== null;
+    wheelFocus(phase);
     if (phase === 'spinning') {
       const left = Math.max(300, S.round.endsAt - conn.serverNow());
+      wheel.highlight(null);
       wheel.drop(S.round.outcome, left, { minLaps: 4.5 });
-    } else wheel.rest(phase === 'result' ? S.round.outcome : (S.history[0] ?? 0));
+      if (hadKey) sound.close();
+    } else if (phase === 'result') {
+      wheel.rest(S.round.outcome);
+      wheel.highlight(S.round.outcome);
+      const mineRes = S.me.lastResult;
+      if (hadKey && mineRes && mineRes.roundId === S.round.id) {
+        if (mineRes.net > 0) sound.win(mineRes.net >= (mineRes.staked ?? mineRes.totalStake ?? Infinity) * 5);
+        else if (mineRes.net < 0) sound.lose();
+      }
+    } else {
+      wheel.highlight(null);
+      wheel.rest(S.history[0] ?? 0);
+      if (prevPhase === 'result') sound.open();
+    }
+    prevPhase = phase;
   }
-  $('history').replaceChildren(...S.history.slice(0, 12).map((n, i) => {
-    const li = document.createElement('li');
-    li.textContent = String(n);
-    li.className = `hist c-${colorOf(n)}${i === 0 ? ' latest' : ''}`;
-    return li;
-  }));
+  const histKey = S.history.slice(0, 12).join(',');
+  if (histKey !== shownHistory) {
+    shownHistory = histKey;
+    for (const list of [$('history'), $('history-top')]) {
+      list.replaceChildren(...S.history.slice(0, 12).map((n, i) => {
+        const li = document.createElement('li');
+        li.textContent = String(n);
+        li.className = `hist c-${colorOf(n)}${i === 0 ? ' latest' : ''}`;
+        return li;
+      }));
+    }
+  }
   const st = { betting: ['Place your bets', '#4CC384'], spinning: ['No more bets', '#F19A9A'], result: [S.round.outcome !== null ? `${S.round.outcome} · ${cap(S.round.outcomeColor)}` : '', S.round.outcomeColor ? COLOR_HEX[S.round.outcomeColor] : '#A9B3AD'] }[phase];
   $('status-text').textContent = st[0];
   $('status-dot').style.background = st[1];
@@ -639,6 +676,10 @@ function render() {
     $('result-badge').textContent = String(n);
     $('result-badge').style.background = COLOR_HEX[colorOf(n)];
     const d = describeNumber(n);
+    const myRes = S.me.lastResult && S.me.lastResult.roundId === S.round.id ? S.me.lastResult : null;
+    const rn = $('result-net');
+    rn.textContent = !myRes || !myRes.lines?.length ? (S.me.waiting ? 'You join next round' : 'No bets this round') : myRes.net > 0 ? `You won ${euro(myRes.net)}` : myRes.net < 0 ? `You lost ${euro(-myRes.net)}` : 'You broke even';
+    rn.className = `result-net ${myRes?.net > 0 ? 'pos' : myRes?.net < 0 ? 'neg' : ''}`;
     $('result-props').textContent = n === 0 ? '0 Green · all outside bets lose' : `${n} ${cap(d.color)} · ${cap(d.parity)} · ${d.half === 'low' ? '1–18' : '19–36'} · ${['1st', '2nd', '3rd'][d.dozen - 1]} dozen · Column ${d.column}`;
     $('results').replaceChildren(...S.players.map((p) => {
       const li = document.createElement('li');
@@ -679,6 +720,7 @@ function renderStacks() {
   }
   const won = S.round.phase === 'result';
   const nodes = [];
+  const nextTotals = new Map([['*', 1]]);
   for (const [bet, chips] of byBet) {
     const it = itemByBet.get(bet);
     if (!it) continue;
@@ -690,10 +732,14 @@ function renderStacks() {
     const ring = owners.map((p) => { const a = (acc / total) * 100; acc += totals.get(p.id); return `${p.color} ${a.toFixed(2)}% ${((acc / total) * 100).toFixed(2)}%`; }).join(', ');
     const mine = totals.has(S.you);
     const el = document.createElement('div');
-    el.className = `stack${mine ? ' mine' : ''}${won ? ' winner' : ''}${chips.some((c) => c.pending) ? ' pending' : ''}`;
+    const winner = won && getBet(bet).numbers.includes(S.round.outcome);
+    const changed = !won && stackTotals.has('*') && stackTotals.get(bet) !== total;
+    el.className = `stack${mine ? ' mine' : ''}${winner ? ' winner' : ''}${chips.some((c) => c.pending) ? ' pending' : ''}${changed ? ' pop' : ''}`;
     el.dataset.bet = bet;
-    el.style.left = `${(it.anchor.x / w) * 100}%`;
-    el.style.top = `${(it.anchor.y / h) * 100}%`;
+    nextTotals.set(bet, total);
+    const at = chipAnchor(it);
+    el.style.left = `${(at.x / w) * 100}%`;
+    el.style.top = `${(at.y / h) * 100}%`;
     el.style.background = `conic-gradient(${ring})`;
     const inner = document.createElement('span');
     inner.className = 'stack-total';
@@ -714,6 +760,7 @@ function renderStacks() {
     nodes.push(el);
   }
   layer.replaceChildren(...nodes);
+  stackTotals = nextTotals;
 }
 
 function renderMyBets() {
@@ -725,6 +772,7 @@ function renderMyBets() {
   }
   const open = bettingOpen();
   $('mybets-empty').hidden = mine.size > 0;
+  document.body.classList.toggle('has-bets', mine.size > 0);
   $('mybets').replaceChildren(...[...mine].map(([bet, chips]) => {
     const li = document.createElement('li');
     const total = chips.reduce((s, c) => s + c.value, 0);
@@ -783,28 +831,28 @@ function tick(fromRender = false) {
     if (S.me?.waiting) title = 'You join at the next betting round';
     else if (live) {
       const left = Math.max(0, r.endsAt - now);
-      title = left > 0 ? 'Bets close for everyone in' : 'No more bets';
-      time = `${Math.ceil(left / 1000)} s`;
+      title = left > 0 ? 'Bets close for everyone in' : 'Bets are closed';
+      time = left > 0 ? `${Math.ceil(left / 1000)} s` : '';
       pct = (left / (S.room.settings.bettingSeconds * 1000)) * 100;
-      if (left < 5000) color = '#E8B84A';
+      if (left < 5000) color = '#E8C777';
     } else {
-      title = isHost() ? 'Place your bets · press Spin when everyone is ready' : 'Place your bets · the host will spin';
+      title = isHost() ? 'Press Spin when everyone is ready' : 'The host will spin';
       pct = 100;
     }
   } else if (r.phase === 'spinning') {
-    title = 'No more bets';
-    color = '#F19A9A';
+    title = 'The ball is rolling';
+    color = '#F08B8B';
     pct = 100;
   } else {
     const left = Math.max(0, r.endsAt - now);
-    title = 'Next betting round in';
+    title = 'Next round in';
     time = `${Math.ceil(left / 1000)} s`;
     color = '#A9B3AD';
     pct = (left / 6000) * 100;
   }
   $('cd-title').textContent = title;
-  $('cd-title').style.color = color;
   $('cd-time').textContent = time;
+  $('cd-time').style.color = time && color === '#E8C777' ? color : '';
   $('cd-fill').style.width = `${Math.max(0, Math.min(100, pct))}%`;
   $('cd-fill').style.background = color;
   const wasOpen = !$('board').classList.contains('locked');
@@ -1026,10 +1074,11 @@ window.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- controls
 
-$('undo-btn').addEventListener('click', async () => { const r = await act('undo'); if (r.ok) toast(`Undone: ${euro(r.removed)} back to your balance.`); });
-$('clear-btn').addEventListener('click', async () => { const r = await act('clear'); if (r.ok) toast(`Cleared your bets: ${euro(r.removed)} back to your balance.`); });
-$('repeat-btn').addEventListener('click', () => act('repeat'));
-$('ready-btn').addEventListener('click', () => act('ready', { on: !S.me.ready }));
+$('undo-btn').addEventListener('click', async () => { const r = await act('undo'); if (r.ok) { sound.lift(); toast(`Undone: ${euro(r.removed)} back to your balance.`); } });
+$('clear-btn').addEventListener('click', async () => { const r = await act('clear'); if (r.ok) { sound.sweep(); toast(`Cleared your bets: ${euro(r.removed)} back to your balance.`); } });
+$('repeat-btn').addEventListener('click', async () => { const r = await act('repeat'); if (r.ok) sound.sweep(); });
+$('ready-btn').addEventListener('click', () => { sound.click(); act('ready', { on: !S.me.ready }); });
+bindSoundButton($('sound-btn'));
 $('topup-btn').addEventListener('click', async () => {
   const r = await act('topUp');
   if (r.ok) { topupDismissed = false; render(); }
@@ -1096,7 +1145,7 @@ $('leave-dialog').addEventListener('close', async () => {
   conn.close();
   location.href = '/mp';
 });
-mq.addEventListener('change', () => { wheel?.setRadial(mq.matches); buildBoard(); });
+mq.addEventListener('change', () => buildBoard());
 
 start();
 

@@ -9,9 +9,11 @@ import { expandAnnounced, NEIGHBOUR_RANGE } from '../announced.js';
 import { colorOf, describeNumber, neighbours } from '../wheel.js';
 import { createDealer, TIMING } from '../dealer.js';
 import { loadGame, saveGame, clearSavedGame, claimTable, ownsTable, watchTable } from '../storage.js';
-import { buildLayout, boardSize } from './layout.js';
+import { buildLayout, boardSize, chipAnchor } from './layout.js';
 import { buildTrack, trackSize } from './racetrack.js';
 import { createWheelView } from './wheelView.js';
+import { sound, bindSoundButton } from './sound.js';
+import { setMoney, createWheelFocus } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
 const euro = (n) => `€${n.toLocaleString('en-US')}`;
@@ -32,7 +34,11 @@ let nbCount = NEIGHBOUR_RANGE.standard;
 let mobileTab = 'table';
 let locked = false;
 
-const mqMobile = matchMedia('(max-width: 760px)');
+// Phone layout (vertical table). Short landscape screens keep the horizontal table.
+const mqMobile = matchMedia('(max-width: 760px) and (min-height: 521px), (max-width: 559px)');
+const wheelFocus = createWheelFocus();
+let heroWheel = null;
+let prevLayout = {};
 const TAB_ID = Array.from(crypto.getRandomValues(new Uint32Array(2)), (x) => x.toString(16).padStart(8, '0')).join('');
 
 // ---------------------------------------------------------------- start screen
@@ -41,6 +47,8 @@ function showStart() {
   $('game-screen').hidden = true;
   $('tab-lock').hidden = true;
   $('start-screen').hidden = false;
+  document.body.dataset.phase = 'start';
+  heroWheel ??= createWheelView($('hero-wheel'), { decorative: true });
   const saved = loadGame();
   $('saved-game').hidden = !saved;
   $('saved-divider').hidden = !saved;
@@ -85,8 +93,14 @@ function startGame(initial) {
   $('start-screen').hidden = true;
   $('game-screen').hidden = false;
   selectedChip = state.balance >= 5 ? 5 : 1;
-  wheel ??= createWheelView($('wheel'));
-  wheel.setRadial(mqMobile.matches);
+  heroWheel?.destroy();
+  heroWheel = null;
+  prevLayout = { ...state.layout };
+  wheel ??= createWheelView($('wheel'), {
+    onTick: (strength) => sound.tick(strength),
+    onLand: () => sound.land(),
+    onRoll: (level) => sound.roll(level),
+  });
   wheel.rest(state.history[0] ?? 0);
   buildBoard(true);
   dealer?.stop();
@@ -107,10 +121,14 @@ function lockOut() {
 }
 
 function onPhase(phase) {
+  const previous = document.body.dataset.phase;
   document.body.dataset.phase = phase.name;
+  wheelFocus(phase.name === 'closed' ? 'spinning' : phase.name);
   switch (phase.name) {
     case 'betting':
+      wheel.highlight(null);
       wheel.rest(state.history[0] ?? 0);
+      if (previous === 'result') sound.open();
       break;
     case 'lastbets':
       wheel.launch();
@@ -118,12 +136,19 @@ function onPhase(phase) {
       break;
     case 'closed':
       // Manual spins launch and drop in one go, so the ball still makes 4+ laps.
+      wheel.highlight(null);
       wheel.drop(phase.outcome, phase.endsAt - phase.startedAt, { minLaps: phase.manual ? 4.5 : 1.5 });
+      sound.close();
       announce('No more bets.');
       break;
     case 'result': {
       wheel.rest(phase.outcome);
+      wheel.highlight(phase.outcome);
       const r = state.lastResult;
+      if (r && r.lines.length) {
+        if (r.net > 0) sound.win(r.net >= r.totalStake * 5);
+        else if (r.net < 0) sound.lose();
+      }
       announce(`${phase.outcome} ${colorOf(phase.outcome)}.${r && r.lines.length ? ` Net ${signedEuro(r.net)}.` : ''}`);
       break;
     }
@@ -136,13 +161,15 @@ function accepting() {
   return !locked && Boolean(dealer?.acceptingBets) && state.round.status === 'open';
 }
 
-function tryAction(fn) {
+function tryAction(fn, cue = 'chip') {
   if (!accepting()) {
     toast('No more bets — wait for the next round.');
     return;
   }
   try {
-    setState(fn(state));
+    const next = fn(state);
+    if (next !== state) sound[cue]?.();
+    setState(next);
   } catch (e) {
     if (e instanceof GameError) toast(e.message);
     else throw e;
@@ -327,8 +354,8 @@ function setTrackInfo(bet) {
   const main = $('track-info-main');
   const sub = $('track-info-sub');
   if (!bet) {
-    main.textContent = `Chip value ${euro(selectedChip)} per chip`;
-    sub.textContent = 'Voisins 9 · Tiers 6 · Orphelins 5 · Jeu Zéro 4 · Neighbours 1 + 2 per side';
+    main.textContent = '';
+    sub.textContent = 'Tap a number to bet it with its neighbours, or a sector for the whole call bet.';
     $('track-info').classList.remove('active');
     return;
   }
@@ -375,7 +402,7 @@ function render() {
   document.body.classList.toggle('show-track', mobileTab === 'track');
 
   // Header
-  $('balance').textContent = euro(state.balance);
+  setMoney($('balance'), state.balance);
   const delta = $('balance-delta');
   if (result && result.lines.length && result.net !== 0) {
     delta.textContent = signedEuro(result.net);
@@ -383,7 +410,7 @@ function render() {
   } else {
     delta.textContent = '';
   }
-  $('table-total').textContent = euro(total);
+  setMoney($('table-total'), total);
   $('round-label').textContent = `Round ${state.round.id}`;
   $('new-game-btn').disabled = !open;
 
@@ -437,6 +464,7 @@ function render() {
       b.setAttribute('aria-label', `${euro(v)} chip`);
       b.addEventListener('click', () => {
         selectedChip = v;
+        sound.click();
         setTrackInfo(null);
         render();
       });
@@ -500,28 +528,31 @@ function render() {
     layer.replaceChildren(...Object.entries(state.layout).map(([id, amt]) => {
       const it = itemByBet.get(id);
       const c = document.createElement('span');
-      c.className = `chip ${chipTone(amt)}${isResult ? ' winner' : ''}`;
+      c.className = `chip ${chipTone(amt)}${isResult ? ' winner' : ''}${prevLayout[id] !== amt ? ' pop' : ''}`;
       c.dataset.bet = id;
+      c.dataset.h = amt >= 25 ? '3' : amt >= 10 ? '2' : '1';
       c.textContent = amt >= 1000 ? `${Math.round(amt / 100) / 10}k` : String(amt);
-      c.style.left = `${(it.anchor.x / w) * 100}%`;
-      c.style.top = `${(it.anchor.y / h) * 100}%`;
+      const at = chipAnchor(it);
+      c.style.left = `${(at.x / w) * 100}%`;
+      c.style.top = `${(at.y / h) * 100}%`;
       return c;
     }));
   }
 
+  prevLayout = { ...state.layout };
+  document.body.dataset.outcome = result && result.lines.length ? (result.net > 0 ? 'win' : result.net < 0 ? 'lose' : 'even') : '';
+
   renderSlip(phase, result);
 
   $('hint').textContent = {
-    betting: manual
-      ? `${euro(selectedChip)} chip selected. Place bets on the table or racetrack, then press Spin. Pressing Spin calls "No more bets" and draws the number.`
-      : `${euro(selectedChip)} chip selected. Click a number for a straight bet, a line for a split or street, an intersection for a corner or six line. There is no countdown: the dealer launches the ball, then closes betting at a random moment.`,
-    lastbets: 'The ball is spinning but bets are still accepted. The dealer will call No more bets at an unannounced moment.',
-    closed: 'No more bets. The table is locked until the ball settles and the bets are paid.',
+    betting: manual ? 'Pick a chip, tap the table, then press Spin.' : 'Pick a chip and tap the table. The dealer closes betting without warning.',
+    lastbets: 'The ball is rolling. Last bets.',
+    closed: 'Bets are locked until the ball settles.',
     result: !result || result.lines.length === 0
-      ? 'Betting reopens when the marker is lifted.'
+      ? 'Betting reopens in a moment.'
       : result.rode && result.winningStake > 0
-        ? `Losing chips were swept and winners paid into your balance. Winning bets (${euro(result.winningStake)}) stay on the layout and ride the next spin unless you move them.`
-        : 'Losing chips were swept. Winnings and winning stakes were paid into your balance.',
+        ? `Winning bets (${euro(result.winningStake)}) stay on the table for the next spin.`
+        : result.totalWinnings > 0 ? 'Winnings and stakes are back in your balance.' : 'Betting reopens in a moment.',
     idle: '',
   }[phase];
 }
@@ -603,9 +634,10 @@ const announce = (msg) => toast(msg, 1800);
 // ---------------------------------------------------------------- controls
 
 function initControls() {
-  $('undo-btn').addEventListener('click', () => tryAction(undo));
-  $('clear-btn').addEventListener('click', () => tryAction(clearBets));
-  $('repeat-btn').addEventListener('click', () => tryAction(repeatBets));
+  $('undo-btn').addEventListener('click', () => tryAction(undo, 'lift'));
+  $('clear-btn').addEventListener('click', () => tryAction(clearBets, 'sweep'));
+  $('repeat-btn').addEventListener('click', () => tryAction(repeatBets, 'sweep'));
+  bindSoundButton($('sound-btn'));
   $('spin-btn').addEventListener('click', () => {
     if (!dealer?.spin()) toast('Spin is available while betting is open in Manual spin mode.');
   });
@@ -662,10 +694,7 @@ function initControls() {
     if (saved) startGame(saved);
     else showStart();
   });
-  mqMobile.addEventListener('change', () => {
-    wheel?.setRadial(mqMobile.matches);
-    buildBoard();
-  });
+  mqMobile.addEventListener('change', () => buildBoard());
   document.addEventListener('visibilitychange', () => {
     if (!dealer) return;
     if (document.hidden) dealer.pause();

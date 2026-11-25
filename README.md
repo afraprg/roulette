@@ -35,6 +35,11 @@ npm run share        # same, plus a public ngrok link for friends anywhere
 - **Manual spin mode:** the table waits for you to press Spin.
 - **Keep winning bets on the table:** on, winning stakes ride the next spin (casino style);
   off, they come back to your balance with the winnings.
+- **Sound:** chip, ball and result sounds are synthesized in the browser (no audio files). The
+  speaker button in the top bar mutes them; the choice is remembered on the device.
+- **Layouts:** large windows show the table and the racetrack together; laptop-height windows,
+  phones and phones on their side show them behind two tabs. Animations are skipped when the
+  system asks for reduced motion.
 
 ## Test and validate
 
@@ -58,7 +63,8 @@ npm run e2e:mp       # multiplayer in real browsers
 | `src/game.js` | Pure game state: balance, layout, settings, exactly-once settlement |
 | `src/dealer.js` | Round timing: live dealer and manual spin |
 | `src/storage.js` | localStorage persistence and the one-tab-at-a-time lock |
-| `src/ui/` | Board and racetrack geometry, SVG wheel, DOM wiring |
+| `src/ui/` | Board and racetrack geometry, SVG wheel (`wheelView.js`), sounds (`sound.js`), small effects (`fx.js`), DOM wiring |
+| `styles.css` | Design system and the four layouts (desktop, tablet, phone, phone landscape) |
 | `scripts/validate.js` | Statistical validation |
 | `scripts/e2e.js` | Cross-browser end-to-end tests |
 | `server/room.js` | Multiplayer table: rounds, chips, balances, settlement (server-authoritative) |
@@ -66,5 +72,6 @@ npm run e2e:mp       # multiplayer in real browsers
 | `scripts/share.js` | `npm run share`: server + ngrok tunnel |
 | `mp.html`, `mp.css`, `src/mp/` | Multiplayer lobby, join page and shared table |
 | `scripts/mp-e2e.js` | Multiplayer browser tests |
+| `scripts/screens.js` | Design-review screenshots of every layout → `reports/redesign/` (`npm run screens -- <label>`) |
 
 See `REPORT.md` for the audit, test results, statistics and limitations.

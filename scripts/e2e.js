@@ -335,7 +335,8 @@ async function scenarios(name, browserType) {
           const W = document.documentElement.clientWidth;
           return [...document.querySelectorAll('body *')].filter((e) => {
             const r = e.getBoundingClientRect();
-            return r.width > 0 && r.height > 0 && r.right > W + 1 && !e.closest('.track-scroll, .felt.scroll-x');
+            // .wheel clips its rotating square layers, so their corners never reach the screen edge
+            return r.width > 0 && r.height > 0 && r.right > W + 1 && !e.closest('.track-scroll, .felt.scroll-x, .wheel');
           }).map((e) => `${e.tagName}.${e.className}`).slice(0, 5);
         });
         check(bad.length === 0, `mobile ${tab} ${mode}: nothing wider than the screen`, bad.join(', '));
