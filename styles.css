@@ -265,6 +265,12 @@ a { color: inherit; }
   border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; gap: 1px; white-space: nowrap; pointer-events: none; font-size: 14px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); animation: fade-in 0.12s ease-out; }
 
+/* Hover details float above the page, clear of the felt's edges (see src/ui/tooltip.js). */
+.tooltip.floating { position: fixed; transform: none; z-index: 85; max-width: calc(100vw - 16px); }
+/* Chips travelling from the table to a balance or a seat. */
+.fx-layer { position: fixed; inset: 0; z-index: 75; pointer-events: none; overflow: hidden; }
+.fx-layer > * { pointer-events: none; }
+
 /* Racetrack */
 .track-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .track-title { flex: none; }
@@ -375,7 +381,8 @@ a { color: inherit; }
   .felt-surface, .slip-card { grid-column: 2 / -1; }
   .felt { padding: 14px 20px; }
   /* bet list: three bets to a row; at the result the number sits beside them */
-  .slip-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 26px; align-items: start; padding: 10px 16px; overflow: hidden; }
+  /* Same height for bets and results, so the table never jumps between rounds. */
+  .slip-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 26px; align-items: start; align-content: start; padding: 10px 16px; overflow: hidden; min-height: 138px; }
   .slip-card > .card-head, .slip-card > .slip-empty, .slip-card > .bankrupt { grid-column: 1 / -1; }
   .slip-card > .card-head { margin-bottom: 4px; }
   .result-head { grid-column: 1; grid-row: 2 / span 2; max-width: 340px; padding: 2px 0; }
@@ -412,6 +419,7 @@ a { color: inherit; }
   body:not(.mp) .track-info { flex: none; }
   body:not(.mp) .track.horizontal { width: 100%; max-width: 700px; min-width: 0; }
   body:not(.mp) .slip-lines { max-height: 98px; }
+  body:not(.mp) .slip-card { min-height: 170px; }
 }
 
 /* ------------------------------------------------------------------ tablet: wheel band, then the felt */
@@ -459,6 +467,9 @@ a { color: inherit; }
   body.show-result:not(.wheel-focus) .slip-card, body.is-bankrupt .slip-card { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; border-radius: 26px 26px 0 0; padding: 10px 20px calc(20px + env(safe-area-inset-bottom));
     background: #11171B; border: 1px solid var(--line-2); border-bottom: 0; max-height: 72dvh; overflow: auto; box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.6); animation: sheet-in 0.35s var(--ease); }
   .sheet-handle { display: block; width: 40px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); margin: 0 auto 10px; }
+  /* While the dealer sweeps and pays, the sheet only shows the number so the table stays in view. */
+  body.dealing .slip-card > :not(.sheet-handle):not(.result-head), body.dealing .result-card .results { display: none !important; }
+  body.dealing .result-head { padding-bottom: 4px; }
   .slip-lines { max-height: none; }
 }
 

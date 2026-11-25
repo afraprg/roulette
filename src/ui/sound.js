@@ -8,6 +8,7 @@ let ctx = null;
 let master = null;
 let noiseBuf = null;
 let roll = null;
+let rollWatch = null;
 let unlocked = false;
 let muted = false;
 try { muted = localStorage.getItem(KEY) === '1'; } catch { /* storage blocked */ }
@@ -43,6 +44,8 @@ if (typeof addEventListener === 'function') {
   addEventListener('pointerdown', unlock, true);
   addEventListener('keydown', unlock, true);
 }
+// A hidden tab stops drawing the wheel; its sound stops too.
+globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) sound.hush(); });
 
 function burst({ at = 0, dur = 0.04, freq = 3000, q = 1.2, gain = 0.2, type = 'bandpass' }) {
   const c = ensure();
@@ -110,8 +113,13 @@ export const sound = {
     burst({ dur: 0.07, freq: 900, q: 1, gain: 0.22 });
     tone({ dur: 0.12, freq: 170, gain: 0.16 });
   },
-  /** Continuous rolling noise; `level` 0..1 (0 stops it). */
+  /**
+   * Continuous rolling noise; `level` 0..1 (0 stops it at once). The wheel feeds it on every
+   * animation frame: if the frames stop (ball settled, tab hidden, wheel removed) the sound
+   * stops with them, so it can never outlast the ball's movement.
+   */
   roll(level) {
+    clearTimeout(rollWatch);
     const c = level > 0 ? ensure() : ctx;
     if (!c || !master) return;
     try {
@@ -130,15 +138,21 @@ export const sound = {
         roll = { src, f, g };
       }
       const now = c.currentTime;
-      roll.g.gain.setTargetAtTime(muted ? 0 : level * 0.11, now, 0.08);
-      roll.f.frequency.setTargetAtTime(500 + level * 1100, now, 0.1);
+      roll.f.frequency.setTargetAtTime(500 + level * 1100, now, 0.05);
       if (level <= 0) {
         const r = roll;
         roll = null;
-        setTimeout(() => { try { r.src.stop(); } catch { /* already stopped */ } }, 400);
+        r.g.gain.cancelScheduledValues(now);
+        r.g.gain.setTargetAtTime(0, now, 0.012); // about 50 ms: stops with the ball, without a click
+        setTimeout(() => { try { r.src.stop(); } catch { /* already stopped */ } }, 120);
+        return;
       }
+      roll.g.gain.setTargetAtTime(muted ? 0 : level * 0.11, now, 0.04);
+      rollWatch = setTimeout(() => this.roll(0), 150);
     } catch { /* audio unavailable */ }
   },
+  /** Stops anything continuous at once (ball noise). */
+  hush() { this.roll(0); },
   /** Dealer's call: betting opens. */
   open() {
     tone({ dur: 0.18, freq: 660, gain: 0.07, type: 'triangle' });

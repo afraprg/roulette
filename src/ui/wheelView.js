@@ -283,6 +283,7 @@ export function createWheelView(container, opts = {}) {
   }
 
   function place(n) {
+    if (mode !== 'rest') opts.onRoll?.(0); // the ball stops here, and so does its sound
     restIndex = WHEEL_ORDER.indexOf(n);
     mode = 'rest';
     wheelTarget = IDLE_SPEED;
@@ -309,6 +310,9 @@ export function createWheelView(container, opts = {}) {
     setRadial() {},
     /** Ball resting in pocket `n`, wheel drifting slowly. */
     rest(n) {
+      // The table may announce the number a frame before the ball's last bounce is drawn:
+      // let that bounce finish (and the landing be heard) instead of snapping the ball.
+      if (mode === 'drop' && restIndex === WHEEL_ORDER.indexOf(n) && drop.start + drop.duration - performance.now() < 400) return;
       place(n);
       if (!opts.decorative) root.setAttribute('aria-label', `Roulette wheel, ball in ${n}`);
     },
@@ -353,6 +357,7 @@ export function createWheelView(container, opts = {}) {
       return { pocket: pocketAt(wheelAngle, ballAbs), seated: ballR === R.pocket && mode === 'rest', mode };
     },
     destroy() {
+      if (mode !== 'rest') opts.onRoll?.(0);
       cancelAnimationFrame(raf);
       raf = null;
       ro?.disconnect();

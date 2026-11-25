@@ -1,12 +1,14 @@
 // Multiplayer client. Renders whatever the server says; every change is a request.
 
 import { createConnection, randomId } from './net.js';
-import { buildLayout, boardSize, chipAnchor } from '../ui/layout.js';
+import { buildLayout, boardSize, chipAnchor, dealerPoint } from '../ui/layout.js';
 import { buildTrack, trackSize } from '../ui/racetrack.js';
 import { createWheelView } from '../ui/wheelView.js';
 import { sound, bindSoundButton } from '../ui/sound.js';
 import { setMoney, createWheelFocus } from '../ui/fx.js';
-import { getBet } from '../bets.js';
+import { SHOW, createRun, stagger, sweep, arrive, flyTo, clearOverlay, bringIntoView } from '../ui/croupier.js';
+import { placeTooltip } from '../ui/tooltip.js';
+import { getBet, betWins } from '../bets.js';
 import { expandAnnounced, NEIGHBOUR_RANGE } from '../announced.js';
 import { colorOf, describeNumber } from '../wheel.js';
 
@@ -33,6 +35,12 @@ let wheel = null;
 let wheelKey = '';
 let prevPhase = null;
 let shownHistory = null;
+// The table as it stood when the ball was launched, kept to show the end of the round: every
+// chip stays until the dealer sweeps the losers and pays the winners (the server has already
+// settled; this is presentation only).
+let spinView = null; // { round, chips, players }
+let show = null; // { round, run, myTable }
+let paidRound = null; // the last round whose payout has been shown
 let mobileTab = 'table';
 let moveFrom = null; // "Move to…" mode: bet id we are moving from
 let inspectBet = null;
@@ -45,7 +53,7 @@ let topupDismissed = false; // "Just watch for now"
 let lastEventSeq = null; // table announcements already shown
 // Phone layout (vertical table); must match the phone media query in styles.css.
 const mq = matchMedia('(max-width: 760px) and (min-height: 521px), (max-width: 559px)');
-const wheelFocus = createWheelFocus();
+const wheelFocus = createWheelFocus(1200);
 let stackTotals = new Map(); // bet -> total shown last time, to animate only what changed
 // The browser fires 'contextmenu' after a touch long-press too; only a real right-click removes.
 let lastPointerType = 'mouse';
@@ -57,6 +65,7 @@ const isTouchContext = (e) => e.pointerType === 'touch' || lastPointerType === '
 const conn = createConnection({
   onState(m) {
     const first = !S;
+    if (m.round.phase === 'spinning') spinView = { round: m.round.id, chips: m.chips, players: m.players };
     S = m;
     pending = pending.filter((p) => p.until === undefined || m.version < p.until);
     announceEvents(m);
@@ -249,6 +258,7 @@ function buildBoard(force = false) {
   const o = mq.matches ? 'vertical' : 'horizontal';
   if (!force && o === orientation) return;
   orientation = o;
+  endShow();
   const board = $('board');
   board.className = `board ${o}`;
   board.parentElement.classList.toggle('scroll-x', o === 'horizontal');
@@ -385,14 +395,7 @@ function preview(item) {
   sub.className = 'muted small';
   sub.textContent = bettingOpen() ? (myChipsOn(item.betId).length ? `Click adds ${euro(selectedChip)} · right-click removes one · drag moves one (Shift: all)` : `Click to add a ${euro(selectedChip)} chip`) : 'No more bets';
   tip.appendChild(sub);
-  const { w, h } = boardSize(orientation);
-  const board = $('board');
-  const felt = board.parentElement;
-  const x = board.offsetLeft + (item.anchor.x / w) * board.offsetWidth - felt.scrollLeft;
-  const y = board.offsetTop + (item.anchor.y / h) * board.offsetHeight;
-  tip.style.left = `${Math.min(Math.max(x, 130), felt.clientWidth - 130)}px`;
-  tip.style.top = `${y}px`;
-  tip.hidden = false;
+  placeTooltip(tip, $('board').querySelector(`.bet[data-bet="${CSS.escape(item.betId)}"]`));
 }
 
 function hidePreview() {
@@ -489,14 +492,21 @@ function render() {
   $('table-name').textContent = S.room.name;
   const seated = S.players.length;
   $('table-sub').textContent = `${S.room.settings.mode === 'live' ? `Live dealer · ${S.room.settings.bettingSeconds} s` : 'Manual spin'} · ${seated} of ${S.room.settings.maxPlayers} players`;
-  setMoney($('my-balance'), m.balance);
-  setMoney($('my-table'), m.onTable, { animate: false });
+  // Once the round is settled, balances move when the dealer pays, not before. The values held
+  // until then are the ones from when the ball was launched.
+  const holding = phase === 'result' && spinView?.round === S.round.id && spinView.chips.length > 0 && paidRound !== S.round.id;
+  document.body.classList.toggle('dealing', holding);
+  const heldOf = (id) => spinView.players.find((p) => p.id === id);
+  const heldTable = (id) => spinView.chips.filter((c) => c.owner === id).reduce((a, c) => a + c.value, 0);
+  const myHeldTable = holding ? (show?.myTable ?? heldTable(S.you)) : 0;
+  setMoney($('my-balance'), holding ? heldOf(S.you)?.balance ?? m.balance : m.balance);
+  setMoney($('my-table'), holding ? myHeldTable : m.onTable, { animate: false });
   const res = phase === 'result' ? S.me.lastResult : null;
-  $('my-delta').textContent = res && res.roundId === S.round.id && res.net ? signed(res.net) : '';
+  $('my-delta').textContent = res && res.roundId === S.round.id && res.net && !holding ? signed(res.net) : '';
   $('my-delta').className = `delta ${res?.net > 0 ? 'pos' : 'neg'}`;
   document.body.dataset.outcome = res && res.roundId === S.round.id ? (res.net > 0 ? 'win' : res.net < 0 ? 'lose' : 'even') : '';
   $('settings-btn').hidden = !isHost();
-  const myTotal = m.balance + m.onTable - m.received;
+  const myTotal = holding ? (heldOf(S.you)?.balance ?? m.balance) + myHeldTable - m.received : m.balance + m.onTable - m.received;
   $('my-result').textContent = signed(myTotal);
   $('my-result').className = `stat-value ${myTotal > 0 ? 'pos' : myTotal < 0 ? 'neg' : ''}`;
   const out = Boolean(S.me.outOfChips);
@@ -522,6 +532,7 @@ function render() {
   $('players').replaceChildren(...S.players.map((p) => {
     const li = document.createElement('li');
     const seatWon = phase === 'result' && p.result?.net > 0;
+    li.dataset.player = p.id;
     li.className = `player${p.id === S.you ? ' you' : ''}${p.connected ? '' : ' away'}${p.ready && phase === 'betting' && p.connected && !p.waiting ? ' is-ready' : ''}${seatWon ? ' won' : ''}`;
     const av = avatar(p.name, p.color, p.fg);
     const mid = document.createElement('div');
@@ -546,11 +557,13 @@ function render() {
     right.className = 'player-right';
     right.dataset.name = p.id === S.you ? 'You' : p.name;
     const bal = document.createElement('strong');
-    bal.textContent = euro(p.balance);
+    const held = holding ? heldOf(p.id) : null;
+    bal.textContent = euro(held ? held.balance : p.balance);
     const sub = document.createElement('span');
     // Cumulative result (chips now − received); the round's own result shows in the status line.
-    sub.textContent = `result ${signed(p.total)}`;
-    sub.className = p.total > 0 ? 'pos' : p.total < 0 ? 'neg' : 'muted';
+    const total = held ? held.balance + heldTable(p.id) - p.received : p.total;
+    sub.textContent = `result ${signed(total)}`;
+    sub.className = total > 0 ? 'pos' : total < 0 ? 'neg' : 'muted';
     sub.title = p.onTable ? `${euro(p.onTable)} on table` : '';
     right.append(bal, sub);
     li.append(av, mid, right);
@@ -632,6 +645,7 @@ function render() {
   if (key !== wheelKey) {
     wheelKey = key;
     const hadKey = prevPhase !== null;
+    hidePreview(); // its text ("click to add…") is out of date now
     wheelFocus(phase);
     if (phase === 'spinning') {
       const left = Math.max(300, S.round.endsAt - conn.serverNow());
@@ -641,12 +655,9 @@ function render() {
     } else if (phase === 'result') {
       wheel.rest(S.round.outcome);
       wheel.highlight(S.round.outcome);
-      const mineRes = S.me.lastResult;
-      if (hadKey && mineRes && mineRes.roundId === S.round.id) {
-        if (mineRes.net > 0) sound.win(mineRes.net >= (mineRes.staked ?? mineRes.totalStake ?? Infinity) * 5);
-        else if (mineRes.net < 0) sound.lose();
-      }
+      startShow();
     } else {
+      endShow();
       wheel.highlight(null);
       wheel.rest(S.history[0] ?? 0);
       if (prevPhase === 'result') sound.open();
@@ -709,7 +720,7 @@ function render() {
 
 function renderStacks() {
   const layer = $('stacks');
-  if (!layer) return;
+  if (!layer || (show && paidRound !== S.round.id && S.round.phase === 'result')) return;
   const { w, h } = boardSize(orientation);
   const byBet = new Map();
   const shown = [...S.chips, ...pending.map((p) => ({ ...p, owner: S.you, pending: true }))];
@@ -761,6 +772,153 @@ function renderStacks() {
   }
   layer.replaceChildren(...nodes);
   stackTotals = nextTotals;
+}
+
+/** A stack drawn for the end of the round: `entries` are { owner, value } in owner colours. */
+function ringStack(bet, entries, { extra = '', payout = false } = {}) {
+  const it = itemByBet.get(bet);
+  const { w, h } = boardSize(orientation);
+  const players = spinView?.players ?? S.players;
+  const totals = new Map();
+  for (const c of entries) totals.set(c.owner, (totals.get(c.owner) ?? 0) + c.value);
+  const owners = players.filter((p) => totals.has(p.id));
+  const total = entries.reduce((a, c) => a + c.value, 0);
+  let acc = 0;
+  const ring = owners.map((p) => { const a = (acc / total) * 100; acc += totals.get(p.id); return `${p.color} ${a.toFixed(2)}% ${((acc / total) * 100).toFixed(2)}%`; }).join(', ');
+  const el = document.createElement('div');
+  el.className = `stack show-stack${totals.has(S.you) ? ' mine' : ''} ${extra}`.trim();
+  if (payout) el.dataset.payout = bet;
+  else el.dataset.bet = bet;
+  const at = chipAnchor(it);
+  // Payouts sit beside the stake on the dealer's side (left on the wide table, above on phones).
+  const [px, py] = !payout ? [0, 0] : orientation === 'vertical' ? [6, -26] : [-36, -6];
+  el.style.left = px ? `calc(${(at.x / w) * 100}% + ${px}px)` : `${(at.x / w) * 100}%`;
+  el.style.top = py ? `calc(${(at.y / h) * 100}% + ${py}px)` : `${(at.y / h) * 100}%`;
+  el.style.background = `conic-gradient(${ring || '#888 0 100%'})`;
+  const inner = document.createElement('span');
+  inner.className = 'stack-total';
+  inner.textContent = total >= 1000 ? `${Math.round(total / 100) / 10}k` : `€${total}`;
+  el.appendChild(inner);
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
+function toPx(pt) {
+  const layer = $('stacks');
+  const { w, h } = boardSize(orientation);
+  return { x: (pt.x / w) * layer.clientWidth, y: (pt.y / h) * layer.clientHeight };
+}
+
+function endShow() {
+  if (!show) return;
+  show.run.cancel();
+  paidRound = show.round;
+  show = null;
+  clearOverlay();
+}
+
+/**
+ * The end of a round, as at a real table: every stack stays while the number is announced;
+ * the dealer sweeps the losing stacks, sets each payout beside its winning stack, then pushes
+ * each player's money to their seat (winning stakes that ride stay). Balances move when the
+ * money arrives. Amounts follow the server's settlement; nothing here changes it.
+ */
+function startShow() {
+  endShow();
+  const v = spinView;
+  if (!v || v.round !== S.round.id || !v.chips.length) return;
+  const n = S.round.outcome;
+  const chips = v.chips.filter((c) => itemByBet.has(c.bet) && (!mineOnly || c.owner === S.you));
+  const byBet = new Map();
+  for (const c of chips) {
+    if (!byBet.has(c.bet)) byBet.set(c.bet, []);
+    byBet.get(c.bet).push(c);
+  }
+  show = { round: S.round.id, run: createRun(), myTable: v.chips.filter((c) => c.owner === S.you).reduce((a, c) => a + c.value, 0) };
+  const stakeEls = new Map([...byBet].map(([bet, list]) => [bet, ringStack(bet, list, { extra: betWins(getBet(bet), n) ? 'winner' : '' })]));
+  $('stacks').replaceChildren(...stakeEls.values());
+  playShow(show, byBet, stakeEls, n);
+}
+
+async function playShow(sh, byBet, stakeEls, n) {
+  const { run } = sh;
+  const layer = $('stacks');
+  const dealerAt = toPx(dealerPoint(orientation));
+  const offset = (bet) => {
+    const p = toPx(chipAnchor(itemByBet.get(bet)));
+    return { dx: dealerAt.x - p.x, dy: dealerAt.y - p.y, d: Math.hypot(dealerAt.x - p.x, dealerAt.y - p.y) };
+  };
+  const mine = S.me.lastResult?.roundId === S.round.id ? S.me.lastResult : null;
+  const finish = () => {
+    paidRound = sh.round;
+    if (mine?.net > 0) sound.win(mine.net >= mine.totalStake * 5);
+    else if (mine?.lines.length && mine.totalWinnings === 0) sound.lose();
+    render();
+  };
+  await run.wait(SHOW.HOLD);
+
+  // 1. Losing stacks go to the dealer, farthest first.
+  const losers = [...byBet.keys()].filter((b) => !betWins(getBet(b), n)).sort((a, b) => offset(b).d - offset(a).d);
+  if (losers.length) {
+    const step = stagger(losers.length, 60, SHOW.SWEEP_SPREAD);
+    losers.forEach((bet, i) => {
+      const o = offset(bet);
+      sweep(stakeEls.get(bet), o.dx, o.dy, { delay: i * step });
+      run.at(i * step + SHOW.SWEEP * 0.3, () => sound.lift());
+    });
+    sound.sweep();
+    await run.wait(SHOW.SWEEP + step * (losers.length - 1));
+    for (const bet of losers) {
+      stakeEls.get(bet).remove();
+      sh.myTable -= byBet.get(bet).filter((c) => c.owner === S.you).reduce((a, c) => a + c.value, 0);
+    }
+    render();
+  }
+  const winners = [...byBet.keys()].filter((b) => betWins(getBet(b), n));
+  if (!winners.length) { finish(); return; }
+
+  // 2. Each winning stack is paid beside it, in its owners' colours.
+  bringIntoView(stakeEls.get(winners.find((b) => byBet.get(b).some((c) => c.owner === S.you)) ?? winners[0]));
+  await run.wait(losers.length ? SHOW.GAP : 0);
+  const step = stagger(winners.length, SHOW.PAY_STEP, SHOW.PAY_SPREAD_MAX);
+  const pays = new Map(winners.map((bet, i) => {
+    const payout = getBet(bet).payout;
+    const el = ringStack(bet, byBet.get(bet).map((c) => ({ owner: c.owner, value: c.value * payout })), { extra: 'payout', payout: true });
+    layer.appendChild(el);
+    const o = offset(bet);
+    arrive(el, o.dx, o.dy, { delay: i * step });
+    run.at(i * step + SHOW.PAY * 0.8, () => sound.chip());
+    return [bet, el];
+  }));
+  await run.wait(SHOW.PAY + step * (winners.length - 1) + SHOW.ADMIRE);
+
+  // 3. Each player's winnings (and stakes that do not ride) travel to their seat.
+  const riding = new Set(S.chips.map((c) => c.id));
+  const flights = [];
+  for (const bet of winners) {
+    const payout = getBet(bet).payout;
+    const perOwner = new Map();
+    for (const c of byBet.get(bet)) {
+      const amount = c.value * payout + (riding.has(c.id) ? 0 : c.value);
+      perOwner.set(c.owner, (perOwner.get(c.owner) ?? 0) + amount);
+    }
+    pays.get(bet).remove();
+    for (const [owner, amount] of perOwner) {
+      const el = ringStack(bet, [{ owner, value: amount }], { extra: 'payout', payout: true });
+      layer.appendChild(el);
+      const seat = owner === S.you ? $('my-balance') : document.querySelector(`#players li[data-player="${CSS.escape(owner)}"] .avatar`);
+      flights.push([el, seat]);
+    }
+    const stay = byBet.get(bet).filter((c) => riding.has(c.id));
+    const old = stakeEls.get(bet);
+    if (stay.length) old.replaceWith(ringStack(bet, stay, { extra: 'winner' }));
+    else old.remove();
+  }
+  const step2 = stagger(flights.length, SHOW.COLLECT_STEP, SHOW.COLLECT_SPREAD_MAX);
+  flights.forEach(([el, seat], i) => flyTo(el, seat, { delay: i * step2 }));
+  sound.sweep();
+  await run.wait(SHOW.COLLECT * 0.92);
+  finish();
 }
 
 function renderMyBets() {
@@ -848,7 +1006,7 @@ function tick(fromRender = false) {
     title = 'Next round in';
     time = `${Math.ceil(left / 1000)} s`;
     color = '#A9B3AD';
-    pct = (left / 6000) * 100;
+    pct = (left / Math.max(1, r.endsAt - r.startedAt)) * 100;
   }
   $('cd-title').textContent = title;
   $('cd-time').textContent = time;
