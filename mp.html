@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roulette · Play with friends</title>
+  <meta name="description" content="Private multiplayer European roulette with virtual chips. No sign-up, no real money.">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/mp.css">
+  <script type="module" src="/src/mp/app.js"></script>
+</head>
+<body class="mp">
+  <!-- Create a table -->
+  <div id="lobby" class="start" hidden>
+    <form id="create-form" class="start-card" novalidate aria-labelledby="create-title">
+      <div class="brand">
+        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="#E8B84A" stroke-width="2"/><circle cx="18" cy="18" r="10" fill="none" stroke="#E8B84A" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="18" cy="18" r="3" fill="#E8B84A"/></svg>
+        <div><div class="brand-name">Roulette</div><div class="brand-sub">European · single zero</div></div>
+      </div>
+      <div class="tabs-inline" role="navigation" aria-label="How to play">
+        <a href="/" class="tab-link">Play alone</a>
+        <span class="tab-link active" aria-current="page">Play with friends</span>
+      </div>
+      <h1 id="create-title">Open a private table</h1>
+      <label class="field"><span class="field-label">Your display name</span><input id="host-name" class="text-input" maxlength="20" autocomplete="nickname" required></label>
+      <fieldset class="field">
+        <legend class="field-label">Who spins</legend>
+        <div class="choice-row">
+          <label class="choice"><input type="radio" name="mode" value="live" checked><span><strong>Live dealer</strong>Shared countdown, rounds run on their own</span></label>
+          <label class="choice"><input type="radio" name="mode" value="manual"><span><strong>Manual</strong>Only you, the host, press Spin</span></label>
+        </div>
+      </fieldset>
+      <div class="field-row">
+        <label class="field"><span class="field-label">Betting time (seconds)</span><input id="bet-seconds" class="text-input" type="number" min="10" max="60" step="1" value="20" inputmode="numeric"></label>
+        <label class="field"><span class="field-label">Max players</span>
+          <select id="max-players" class="text-input"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option selected>10</option></select>
+        </label>
+      </div>
+      <p id="create-error" class="field-error" role="alert"></p>
+      <button type="submit" class="btn btn-gold btn-lg">Create table</button>
+      <p class="muted small">No account. Everyone at the table gets their own €100 in virtual chips. No real money.</p>
+    </form>
+  </div>
+
+  <!-- Join from an invitation link -->
+  <div id="join" class="start" hidden>
+    <form id="join-form" class="start-card" novalidate aria-labelledby="join-title">
+      <div class="brand"><svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="#E8B84A" stroke-width="2"/><circle cx="18" cy="18" r="10" fill="none" stroke="#E8B84A" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="18" cy="18" r="3" fill="#E8B84A"/></svg><div class="brand-name">Roulette</div></div>
+      <div id="join-avatars" class="avatars" aria-hidden="true"></div>
+      <h1 id="join-title">You’re invited to a roulette table</h1>
+      <p id="join-sub" class="muted"></p>
+      <label class="field"><span class="field-label">Your display name</span><input id="join-name" class="text-input" maxlength="20" autocomplete="nickname" required></label>
+      <div class="note"><span class="chip-sample" aria-hidden="true"></span><span><strong>You’ll get your own chip colour.</strong> Every player has one, as at a casino wheel, so everyone can see whose bet is whose.</span></div>
+      <div id="join-spinning" class="note warn" role="status" hidden><strong>The ball is spinning.</strong> You’ll take your seat as soon as the next betting round opens.</div>
+      <p id="join-error" class="field-error" role="alert"></p>
+      <button type="submit" id="join-btn" class="btn btn-gold btn-lg">Join the table</button>
+      <p class="muted small center">No account or app needed. Virtual chips only.</p>
+    </form>
+  </div>
+
+  <!-- Messages (connecting, table gone, opened elsewhere) -->
+  <div id="notice" class="start" hidden>
+    <div class="start-card stack-12">
+      <h1 id="notice-title">Connecting…</h1>
+      <p id="notice-text" class="muted"></p>
+      <div class="dialog-actions" style="justify-content: flex-start">
+        <button type="button" id="notice-action" class="btn btn-gold" hidden></button>
+        <a href="/mp" class="btn btn-dark" id="notice-new">Open a new table</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- The shared table -->
+  <div id="table" class="game" hidden>
+    <header class="topbar">
+      <div class="table-title">
+        <div class="brand-name" id="table-name">Table</div>
+        <div class="brand-sub" id="table-sub"></div>
+      </div>
+      <div class="stats">
+        <button type="button" id="invite-btn" class="btn btn-outline-gold">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+          <span class="hide-sm">Copy invitation link</span>
+        </button>
+        <div class="stat"><span class="stat-label">My balance</span><span class="stat-value"><span id="my-balance">€100</span> <span id="my-delta" class="delta"></span></span></div>
+        <div class="stat"><span class="stat-label">My bets</span><span class="stat-value" id="my-table">€0</span></div>
+        <button type="button" id="settings-btn" class="btn btn-ghost" aria-label="Table settings" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+        <button type="button" id="leave-btn" class="btn btn-ghost"><span>Leave</span></button>
+      </div>
+    </header>
+
+    <div id="conn-banner" class="conn-banner" role="status" hidden>Reconnecting… your seat and bets are kept.</div>
+
+    <div class="layout">
+      <aside class="side">
+        <section class="card wheel-card" aria-label="Wheel">
+          <div class="wheel-row">
+            <div id="wheel" class="wheel-wrap"></div>
+            <div class="wheel-info">
+              <div class="pill"><span class="dot" id="status-dot"></span><span id="status-text">Place your bets</span></div>
+              <ol id="history" class="history" aria-label="Recent winning numbers, latest first"></ol>
+            </div>
+          </div>
+        </section>
+        <section class="card players-card" aria-label="Players at the table">
+          <div class="card-head"><span class="eyebrow" id="players-title">Players</span><span class="muted small" id="ready-count"></span></div>
+          <ul id="players" class="players"></ul>
+        </section>
+        <section class="card result-card" id="result-card" aria-live="polite" hidden>
+          <div class="result-head">
+            <span id="result-badge" class="result-badge"></span>
+            <div class="stack-4"><strong id="result-props"></strong><span class="muted small">Same number on every screen · settled once by the table</span></div>
+          </div>
+          <ul id="results" class="results"></ul>
+        </section>
+      </aside>
+
+      <main class="main">
+        <section class="card countdown" aria-live="polite">
+          <div class="countdown-main">
+            <div class="countdown-top"><strong id="cd-title">Place your bets</strong><span id="cd-time" class="cd-time"></span></div>
+            <div class="cd-bar"><div id="cd-fill"></div></div>
+          </div>
+          <div class="countdown-actions">
+            <button type="button" id="start-btn" class="btn btn-dark" hidden>Start now</button>
+            <button type="button" id="spin-btn" class="btn btn-gold spin-btn" hidden>Spin</button>
+          </div>
+          <div class="countdown-toggles">
+            <label class="mini-switch"><input type="checkbox" role="switch" id="mine-only" class="switch"><span>Show only my bets</span></label>
+            <label class="mini-switch"><input type="checkbox" role="switch" id="ride-switch" class="switch" checked><span>Keep my winning bets on the table</span></label>
+          </div>
+        </section>
+
+        <div class="tabs show-sm" role="tablist" aria-label="Betting area">
+          <button type="button" role="tab" id="tab-table" aria-selected="true">Table</button>
+          <button type="button" role="tab" id="tab-track" aria-selected="false">Racetrack</button>
+        </div>
+
+        <section class="felt" id="felt" aria-label="Shared betting table">
+          <div id="board" class="board"></div>
+          <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+        </section>
+
+        <section class="felt racetrack-card" id="racetrack-card" aria-label="Racetrack call bets">
+          <div class="track-head">
+            <div class="stack-2"><span class="eyebrow light">Racetrack · call bets</span><span class="small light hide-sm">Click a number for it and its neighbours, or a sector for the whole call bet.</span></div>
+            <div class="stepper" role="group" aria-label="Neighbours each side">
+              <span class="small strong">Neighbours</span>
+              <button type="button" id="nb-minus" aria-label="Fewer neighbours">−</button>
+              <span id="nb-count">2</span>
+              <button type="button" id="nb-plus" aria-label="More neighbours">+</button>
+            </div>
+          </div>
+          <div class="track-scroll"><div id="track" class="track"></div></div>
+          <div class="sector-buttons show-sm">
+            <button type="button" class="btn btn-felt" data-call="voisins">Voisins · 9 chips</button>
+            <button type="button" class="btn btn-felt" data-call="tiers">Tiers · 6 chips</button>
+            <button type="button" class="btn btn-felt" data-call="orphelins">Orphelins · 5 chips</button>
+            <button type="button" class="btn btn-felt" data-call="jeuzero">Jeu Zéro · 4 chips</button>
+          </div>
+        </section>
+
+
+        <section class="card mybets-card" aria-labelledby="mybets-title">
+          <div class="card-head"><span class="eyebrow" id="mybets-title">My bets</span><span class="muted small">Keyboard: Tab to a spot · Enter adds · Delete removes your last chip</span></div>
+          <ul id="mybets" class="mybets"></ul>
+          <p id="mybets-empty" class="muted small">No chips on the table yet.</p>
+        </section>
+      </main>
+    </div>
+
+    <section class="card controls" aria-label="My chips and actions">
+      <div class="rack-block">
+        <span class="eyebrow hide-sm" id="rack-label">My chips</span>
+        <div id="rack" class="rack" role="group" aria-label="Chip value"></div>
+      </div>
+      <div class="actions">
+        <button type="button" id="undo-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
+        <button type="button" id="clear-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span>Clear mine</span></button>
+        <button type="button" id="repeat-btn" class="btn btn-dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Repeat</span></button>
+        <button type="button" id="ready-btn" class="btn ready-btn" aria-pressed="false">I’m ready</button>
+      </div>
+      <div id="dropzone" class="dropzone" hidden aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+        Drop here to remove the chip
+      </div>
+    </section>
+  </div>
+
+  <!-- Inspect a stack -->
+  <div id="inspector" class="inspector" role="dialog" aria-labelledby="insp-title" hidden>
+    <div class="insp-head"><strong id="insp-title"></strong><button type="button" id="insp-close" class="icon-btn" aria-label="Close">×</button></div>
+    <span id="insp-sub" class="muted small"></span>
+    <div id="insp-mine-head" class="eyebrow">Your chips</div>
+    <ul id="insp-mine" class="insp-list"></ul>
+    <div id="insp-others-head" class="eyebrow">Other players</div>
+    <ul id="insp-others" class="insp-list"></ul>
+    <div class="insp-actions">
+      <button type="button" id="insp-remove-all" class="btn btn-danger-outline">Remove all mine</button>
+      <button type="button" id="insp-move" class="btn btn-dark">Move to…</button>
+    </div>
+  </div>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <dialog id="settings-dialog" class="dialog" aria-labelledby="settings-title">
+    <form method="dialog" class="stack-12">
+      <h2 id="settings-title">Table settings</h2>
+      <fieldset class="field"><legend class="field-label">Who spins</legend>
+        <div class="choice-row">
+          <label class="choice"><input type="radio" name="s-mode" value="live"><span><strong>Live dealer</strong>Shared countdown</span></label>
+          <label class="choice"><input type="radio" name="s-mode" value="manual"><span><strong>Manual</strong>The host presses Spin</span></label>
+        </div>
+      </fieldset>
+      <div class="field-row">
+        <label class="field"><span class="field-label">Betting time (s)</span><input id="s-seconds" class="text-input" type="number" min="10" max="60" step="1"></label>
+        <label class="field"><span class="field-label">Max players</span><input id="s-max" class="text-input" type="number" min="2" max="10" step="1"></label>
+      </div>
+      <p class="muted small">Changes apply while betting is open.</p>
+      <div class="dialog-actions"><button value="cancel" class="btn btn-dark">Cancel</button><button value="save" class="btn btn-gold">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="leave-dialog" class="dialog" aria-labelledby="leave-title">
+    <form method="dialog" class="stack-12">
+      <h2 id="leave-title">Leave the table?</h2>
+      <p class="muted" id="leave-text">Your chips come back to you and your seat is freed. You can join again with the invitation link, starting from €100.</p>
+      <div class="dialog-actions"><button value="cancel" class="btn btn-dark">Stay</button><button value="leave" class="btn btn-gold">Leave</button></div>
+    </form>
+  </dialog>
+
+  <div id="drag-ghost" class="drag-ghost" hidden aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

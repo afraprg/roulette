@@ -1,6 +1,6 @@
 {
   "name": "european-roulette",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Client-side European single-zero roulette with virtual chips.",
   "type": "module",
@@ -8,12 +8,19 @@
     "start": "python3 -m http.server 5173",
     "test": "node --test tests/",
     "e2e": "node scripts/e2e.js chromium,firefox,webkit 40",
-    "validate": "node scripts/validate.js 10000000"
+    "validate": "node scripts/validate.js 10000000",
+    "serve": "node server/server.js",
+    "share": "node scripts/share.js",
+    "test:mp": "node --test tests/room.test.js tests/mp-integration.test.js",
+    "e2e:mp": "node scripts/mp-e2e.js"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "playwright": "^1.65.1"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
   }
 }

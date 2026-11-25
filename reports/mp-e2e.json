@@ -1,0 +1,14 @@
+[
+  {
+    "browser": "chromium",
+    "checks": 40,
+    "failures": [],
+    "version": "159.0.8154.6"
+  },
+  {
+    "browser": "webkit",
+    "checks": 39,
+    "failures": [],
+    "version": "27.2"
+  }
+]

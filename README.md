@@ -1,7 +1,9 @@
 # European Roulette
 
-A single-zero European roulette table that runs entirely in the browser: virtual chips, a
-fixed €100 starting balance, no sign-up, no server, no database, no real money.
+A single-zero European roulette table with virtual chips and a fixed €100 starting balance:
+no sign-up, no database, no real money. Single player runs entirely in the browser; the
+optional multiplayer mode adds a tiny Node.js server so friends can share one table
+(see [MULTIPLAYER.md](MULTIPLAYER.md)).
 
 ## Run
 
@@ -12,6 +14,14 @@ python3 -m http.server 5173
 ```
 
 Then open http://localhost:5173.
+
+Multiplayer (needs Node.js 20+):
+
+```bash
+npm install
+npm run serve        # http://localhost:8080 (single player) and /mp (play with friends)
+npm run share        # same, plus a public ngrok link for friends anywhere
+```
 
 ## Play
 
@@ -32,6 +42,8 @@ Then open http://localhost:5173.
 npm test             # unit tests: rules, payouts, every bet × every pocket, racetrack, dealer, recovery, tab lock
 npm run e2e          # Playwright: real browsers, mouse clicks, many rounds (npm i; npx playwright install)
 npm run validate     # 10,000,000-spin statistical validation → reports/validation.md
+npm run test:mp      # multiplayer room logic + real-server integration (2–10 players)
+npm run e2e:mp       # multiplayer in real browsers
 ```
 
 ## Code layout
@@ -49,5 +61,10 @@ npm run validate     # 10,000,000-spin statistical validation → reports/valida
 | `src/ui/` | Board and racetrack geometry, SVG wheel, DOM wiring |
 | `scripts/validate.js` | Statistical validation |
 | `scripts/e2e.js` | Cross-browser end-to-end tests |
+| `server/room.js` | Multiplayer table: rounds, chips, balances, settlement (server-authoritative) |
+| `server/server.js` | Static files + WebSocket endpoint, sessions, validation, rate limits |
+| `scripts/share.js` | `npm run share`: server + ngrok tunnel |
+| `mp.html`, `mp.css`, `src/mp/` | Multiplayer lobby, join page and shared table |
+| `scripts/mp-e2e.js` | Multiplayer browser tests |
 
 See `REPORT.md` for the audit, test results, statistics and limitations.
