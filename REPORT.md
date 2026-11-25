@@ -95,3 +95,57 @@ Screenshots are in `reports/screens/`.
 - **The save lives in localStorage,** so a player can edit their own save. Edits are consistency-checked but can't be prevented without a server.
 - **Pausing while hidden:** live mode pauses betting while the tab is hidden, which a real table wouldn't do. A ball already dropping always finishes.
 - **The small phone wheel** (134 px) has small numbers. The history strip and the full-screen wheel during the drop are readable.
+
+---
+
+## 6. Multiplayer (version 3)
+
+Approved design: one shared table per room, server-authoritative, chip stacks per spot
+(“option C”: one stack, player-coloured ring, player count, gold ring on your own share,
+details on demand). See `MULTIPLAYER.md` for setup and architecture.
+
+### What was built
+- `server/room.js`: rooms in memory — rounds, host-configurable betting time (10–60 s, default
+  20) and player limit (≤ 10), live countdown or host-only manual spin, Ready (reset by any bet
+  change, host may start early when all connected players are ready), one draw per round with
+  the unchanged `spinWheel()`, per-player settlement with the unchanged `settle()`, per-player
+  “keep winning bets”, join-mid-spin waits for the next betting phase, leave/disconnect/host
+  hand-over, and housekeeping.
+- `server/server.js`: static files (allow-listed paths only) + one WebSocket endpoint (`ws`
+  library), private session tokens separate from invitation ids, one live connection per seat,
+  input validation, 4 KB message cap, rate limit, security headers (CSP, no-referrer).
+- `scripts/share.js` (`npm run share`): server + ngrok tunnel, public invitation URL shown in
+  the app, setup instructions when ngrok is missing; never touches the authtoken.
+- Client (`mp.html`, `src/mp/`): lobby, join page, shared table with live players list,
+  synchronized countdown and wheel, option-C stacks, “Show only my bets”, right-click remove with
+  denomination feedback, drag-to-move and drag-to-remove area (desktop), long-press sheet and
+  “Move to…” (phone), stack inspector, My bets list with keyboard support, per-player results.
+
+### Tests (all passing)
+
+| Suite | Result |
+|---|---|
+| `npm test` (all unit + integration, incl. single-player regression) | 89 / 89, three consecutive runs |
+| Room logic (`tests/room.test.js`) | 17 tests: ownership, atomic moves, duplicates, deadline at the last millisecond, stale rounds, exactly-once settlement, Ready reset, host start/spin rights, join mid-spin, disconnect payouts, host hand-over, leave, repeat/undo, 10-player random play with money conservation after every action |
+| Real server + WebSocket clients (`tests/mp-integration.test.js`) | 2, 4, 6 and 10 players × 4 rounds with up to 120 ms random latency each way: simultaneous bets on the same spots, duplicate messages, remove/move inside shared stacks, attempts on other players' chips (refused, server state verified), identical number and history on every client, every payout re-computed independently; reconnection in betting/spinning/result; second tab replaces the first; host disconnect → hand-over; live deadline (bet 150 ms before accepted, after refused); malformed/oversized messages |
+| Browsers (`scripts/mp-e2e.js`) | Chromium 40 checks, WebKit 39 checks, 0 failures: 4 people (3 desktop, 1 phone) via real clicks; shared stack totals and counts on every screen; right-click removal; drag-move; invalid drop leaves bets unchanged; drop-to-remove area; foreign chips not grabbable; inspector; phone long-press sheet (Chromium); no phone overflow; “Show only my bets”; Ready reset; same number, banner and ball position on every screen; exact balances; reload during betting and spin; host leaves → hand-over |
+| Single-player regression | `scripts/e2e.js`: Chromium and WebKit 599 checks each, 0 failures. `src/rng.js`, `bets.js`, `payout.js`, `wheel.js`, `announced.js`, `game.js`, `dealer.js` unchanged (git diff empty); 1M-spin re-check 26/26 |
+
+### Bugs found and fixed during testing
+- An oversized WebSocket frame raised an unhandled error on the server → connection-level error handler.
+- Drop on the remove area was read after the area was hidden → read the target first.
+- Clicking a stack's player badge started a drag and placed a chip → badge excluded from dragging.
+- A phone long-press also fired `contextmenu` (which removes a chip on desktop) → ignored for touch.
+- The click that follows lifting the finger closed the long-press sheet immediately → ignored for 700 ms.
+- Touch “hover” tooltip stayed on screen after a tap → no hover tooltip on touch.
+- The client re-sent its create/join message after receiving its session (loop) → separate “remember for reconnect”.
+
+### Limitations
+- **ngrok not verified end-to-end here**: ngrok is not installed on this computer and needs your
+  account/authtoken. The tunnel path (HTTPS + `wss://` on the same host, `X-Forwarded-Proto`)
+  is implemented and documented; run `npm run share` after the one-time setup to try it.
+- Firefox could not be launched by Playwright on this macOS version (see section 3); WebKit's
+  long-press was not automated (Chromium's was).
+- State lives in server memory: restarting the server ends all tables (by design, no database).
+- The host may switch modes or settings only while betting is open; players who leave and come
+  back with the link start a fresh seat with €100.

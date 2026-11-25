@@ -1,0 +1,1010 @@
+// Multiplayer client. Renders whatever the server says; every change is a request.
+
+import { createConnection } from './net.js';
+import { buildLayout, boardSize } from '../ui/layout.js';
+import { buildTrack, trackSize } from '../ui/racetrack.js';
+import { createWheelView } from '../ui/wheelView.js';
+import { getBet } from '../bets.js';
+import { expandAnnounced, NEIGHBOUR_RANGE } from '../announced.js';
+import { colorOf, describeNumber } from '../wheel.js';
+
+const $ = (id) => document.getElementById(id);
+const euro = (n) => `€${n.toLocaleString('en-US')}`;
+const signed = (n) => (n > 0 ? `+${euro(n)}` : n < 0 ? `−${euro(-n)}` : '€0');
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+const CHIPS = [1, 5, 10, 25, 50];
+const COLOR_HEX = { red: '#B3232B', black: '#17191B', green: '#11804A' };
+const SESSION_KEY = (invite) => `roulette.mp.${invite}`;
+const LONG_PRESS_MS = 500;
+
+const path = location.pathname;
+const inviteFromUrl = (path.match(/^\/t\/([\w-]{8,64})$/) ?? [])[1] ?? null;
+
+let S = null; // latest server state
+let invite = inviteFromUrl;
+let selectedChip = 5;
+let mineOnly = false;
+let nbCount = NEIGHBOUR_RANGE.standard;
+let orientation = null;
+let itemByBet = new Map();
+let wheel = null;
+let wheelKey = '';
+let mobileTab = 'table';
+let moveFrom = null; // "Move to…" mode: bet id we are moving from
+let inspectBet = null;
+let toastTimer = null;
+let joining = false;
+const mq = matchMedia('(max-width: 760px)');
+// The browser fires 'contextmenu' after a touch long-press too; only a real right-click removes.
+let lastPointerType = 'mouse';
+document.addEventListener('pointerdown', (e) => { lastPointerType = e.pointerType; }, true);
+const isTouchContext = (e) => e.pointerType === 'touch' || lastPointerType === 'touch';
+
+// ---------------------------------------------------------------- connection
+
+const conn = createConnection({
+  onState(m) {
+    const first = !S;
+    S = m;
+    if (first || $('table').hidden) showTable();
+    render();
+  },
+  onSession(m) {
+    invite = m.invite;
+    try { localStorage.setItem(SESSION_KEY(m.invite), JSON.stringify({ token: m.token, playerId: m.playerId })); } catch { /* private mode */ }
+    if (location.pathname !== `/t/${m.invite}`) history.replaceState(null, '', `/t/${m.invite}`);
+    conn.rememberHello({ type: 'resume', invite: m.invite, token: m.token }); // what to send after a reconnect
+  },
+  onError(m) {
+    switch (m.code) {
+      case 'no-room':
+        forgetSession();
+        showNotice('This table has closed', 'Tables close after everyone has been away for a while. Open a new one and share its link.', null);
+        break;
+      case 'no-seat':
+        forgetSession();
+        conn.rememberHello(null);
+        S = null;
+        showJoin();
+        break;
+      case 'replaced':
+        showNotice('This seat is open somewhere else', 'You opened this table in another tab or on another device. Only one place can play a seat at a time.', { label: 'Play here instead', fn: () => { conn.reopen(); } });
+        break;
+      case 'table-full':
+        $('join-error').textContent = m.error;
+        joining = false;
+        break;
+      default:
+        if (joining) { $('join-error').textContent = m.error; $('create-error').textContent = m.error; joining = false; }
+        else toast(m.error);
+    }
+  },
+  onStatus(s) {
+    $('conn-banner').hidden = s === 'open' || !S;
+  },
+  onPreview(p) {
+    $('join-sub').textContent = `${p.players.map((x) => x.name).join(', ')} ${p.players.length === 1 ? 'is' : 'are'} playing · ${p.players.length} of ${p.maxPlayers} seats · ${p.mode === 'live' ? 'Live dealer' : 'Manual spin'}`;
+    $('join-title').textContent = `${p.name.replace('’s table', '')} invited you to a roulette table`;
+    $('join-avatars').replaceChildren(...p.players.map((x) => avatar(x.name, x.color, x.fg)));
+    $('join-spinning').hidden = p.phase === 'betting';
+    $('join-btn').disabled = p.full;
+    $('join-error').textContent = p.full ? 'This table is full.' : '';
+  },
+});
+
+function savedSession() {
+  try { return invite ? JSON.parse(localStorage.getItem(SESSION_KEY(invite))) : null; } catch { return null; }
+}
+function forgetSession() {
+  try { if (invite) localStorage.removeItem(SESSION_KEY(invite)); } catch { /* ignore */ }
+}
+
+// ---------------------------------------------------------------- screens
+
+function screen(id) {
+  for (const s of ['lobby', 'join', 'notice', 'table']) $(s).hidden = s !== id;
+}
+
+function showNotice(title, text, action) {
+  screen('notice');
+  $('notice-title').textContent = title;
+  $('notice-text').textContent = text;
+  const b = $('notice-action');
+  b.hidden = !action;
+  if (action) { b.textContent = action.label; b.onclick = action.fn; }
+}
+
+function showJoin() {
+  screen('join');
+  conn.peek(invite);
+  const last = localStorage.getItem('roulette.mp.name');
+  if (last && !$('join-name').value) $('join-name').value = last;
+  $('join-name').focus();
+}
+
+function showTable() {
+  screen('table');
+  wheel ??= createWheelView($('wheel'));
+  wheel.setRadial(mq.matches);
+  buildBoard(true);
+}
+
+function start() {
+  if (!invite) {
+    screen('lobby');
+    const last = localStorage.getItem('roulette.mp.name');
+    if (last) $('host-name').value = last;
+    $('host-name').focus();
+    return;
+  }
+  const saved = savedSession();
+  if (saved?.token) {
+    showNotice('Taking your seat…', '', null);
+    conn.setHello({ type: 'resume', invite, token: saved.token });
+  } else {
+    showJoin();
+  }
+}
+
+$('create-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('host-name').value.trim();
+  if (!name) { $('create-error').textContent = 'Enter a display name.'; return; }
+  const bettingSeconds = Number($('bet-seconds').value);
+  if (!Number.isInteger(bettingSeconds) || bettingSeconds < 10 || bettingSeconds > 60) { $('create-error').textContent = 'Betting time must be 10–60 seconds.'; return; }
+  localStorage.setItem('roulette.mp.name', name);
+  joining = true;
+  conn.setHello({ type: 'create', name, settings: { mode: document.querySelector('[name="mode"]:checked').value, bettingSeconds, maxPlayers: Number($('max-players').value) } });
+});
+
+$('join-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('join-name').value.trim();
+  if (!name) { $('join-error').textContent = 'Enter a display name.'; return; }
+  localStorage.setItem('roulette.mp.name', name);
+  joining = true;
+  conn.setHello({ type: 'join', invite, name });
+});
+
+// ---------------------------------------------------------------- helpers over state
+
+const me = () => S?.players.find((p) => p.id === S.you);
+const isHost = () => S && S.room.hostId === S.you;
+const bettingOpen = () => S && S.round.phase === 'betting' && !S.me?.waiting && (S.round.endsAt === null || conn.serverNow() < S.round.endsAt);
+const playerById = (id) => S.players.find((p) => p.id === id);
+const myChipsOn = (bet) => S.chips.filter((c) => c.owner === S.you && c.bet === bet).sort((a, b) => b.seq - a.seq);
+
+async function act(type, payload = {}, { quiet = false } = {}) {
+  if (!S) return { ok: false };
+  const r = await conn.act({ type, round: S.round.id, ...payload });
+  if (!r.ok && !quiet && r.error) toast(r.error);
+  return r;
+}
+
+function avatar(name, color, fg) {
+  const s = document.createElement('span');
+  s.className = 'avatar';
+  s.style.background = color;
+  s.style.color = fg;
+  s.textContent = (name[0] ?? '?').toUpperCase();
+  return s;
+}
+
+function toast(msg, ms = 2600) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+function betName(id) {
+  const b = getBet(id);
+  return b.label.replace(' up', '');
+}
+
+// ---------------------------------------------------------------- board
+
+function buildBoard(force = false) {
+  const o = mq.matches ? 'vertical' : 'horizontal';
+  if (!force && o === orientation) return;
+  orientation = o;
+  const board = $('board');
+  board.className = `board ${o}`;
+  board.parentElement.classList.toggle('scroll-x', o === 'horizontal');
+  const { w, h } = boardSize(o);
+  const pct = (v, t) => `${(v / t) * 100}%`;
+  board.replaceChildren();
+  itemByBet = new Map();
+  for (const item of buildLayout(o)) {
+    const bet = getBet(item.betId);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `bet bet-${item.kind}`;
+    btn.dataset.bet = item.betId;
+    btn.setAttribute('aria-label', `${bet.label}, pays ${bet.payout} to 1`);
+    Object.assign(btn.style, { left: pct(item.rect.x, w), top: pct(item.rect.y, h), width: pct(item.rect.w, w), height: pct(item.rect.h, h) });
+    if (item.kind === 'cell' || item.kind === 'zero') {
+      btn.classList.add(`c-${colorOf(item.n)}`);
+      btn.dataset.n = String(item.n);
+      const s = document.createElement('span');
+      s.textContent = String(item.n);
+      btn.appendChild(s);
+    } else if (item.kind === 'outside') {
+      const s = document.createElement('span');
+      if (item.diamond) { s.className = `diamond d-${item.diamond}`; s.setAttribute('aria-hidden', 'true'); } else s.textContent = item.label;
+      btn.appendChild(s);
+    }
+    attachBetHandlers(btn, item.betId);
+    btn.addEventListener('pointerenter', () => preview(item));
+    btn.addEventListener('focus', () => preview(item));
+    btn.addEventListener('pointerleave', hidePreview);
+    btn.addEventListener('blur', hidePreview);
+    board.appendChild(btn);
+    itemByBet.set(item.betId, item);
+  }
+  const layer = document.createElement('div');
+  layer.className = 'chips-layer';
+  layer.id = 'stacks';
+  board.appendChild(layer);
+  buildTrackView();
+  render();
+}
+
+/** Click/tap places; right-click removes one of your chips; long-press (touch) inspects. */
+function attachBetHandlers(el, betId) {
+  let press = null;
+  let longFired = false;
+  el.addEventListener('pointerdown', (e) => {
+    longFired = false;
+    if (e.pointerType !== 'touch') return;
+    press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { longFired = true; openInspector(betId); }, LONG_PRESS_MS) };
+  });
+  const cancelPress = (e) => {
+    if (!press) return;
+    if (e.type === 'pointermove' && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 10) return;
+    clearTimeout(press.timer);
+    press = null;
+  };
+  el.addEventListener('pointermove', cancelPress);
+  el.addEventListener('pointerup', cancelPress);
+  el.addEventListener('pointercancel', cancelPress);
+  el.addEventListener('click', (e) => {
+    if (longFired) { e.preventDefault(); longFired = false; return; }
+    onBetClick(betId);
+  });
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (isTouchContext(e) || longFired) return;
+    removeOne(betId);
+  });
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeOne(betId); }
+  });
+}
+
+async function onBetClick(betId) {
+  if (moveFrom) {
+    const from = moveFrom;
+    moveFrom = null;
+    document.body.classList.remove('moving');
+    if (from === betId) { toast('Move cancelled — your bet is unchanged.'); return; }
+    const r = await act('moveBet', { from, to: betId });
+    if (r.ok) toast(`Moved your ${euro(r.moved)} from ${betName(from)} to ${betName(betId)}.`);
+    return;
+  }
+  if (!bettingOpen()) { toast(S?.me?.waiting ? 'You join at the next betting round.' : 'No more bets — wait for the next round.'); return; }
+  await act('place', { bet: betId, value: selectedChip });
+}
+
+async function removeOne(betId, value) {
+  if (!myChipsOn(betId).length) { toast(`You have no chips on ${betName(betId)}.`); return; }
+  if (!bettingOpen()) { toast('No more bets — chips are locked.'); return; }
+  const r = await act('removeOne', { bet: betId, ...(value ? { value } : {}) });
+  if (r.ok) toast(`Removed your ${euro(r.removed)} chip from ${betName(betId)}.`);
+}
+
+function preview(item) {
+  if (!S || lastPointerType === 'touch') return; // touch has no hover: details come from long-press
+  const bet = getBet(item.betId);
+  highlight(bet.numbers);
+  const tip = $('tooltip');
+  tip.replaceChildren();
+  const t = document.createElement('strong');
+  t.textContent = `${bet.label} · pays ${bet.payout}:1`;
+  tip.appendChild(t);
+  for (const [owner, total] of ownersOn(item.betId)) {
+    const p = playerById(owner);
+    if (!p) continue;
+    const row = document.createElement('span');
+    row.className = 'tip-row';
+    const dot = document.createElement('i');
+    dot.style.background = p.color;
+    row.append(dot, `${p.id === S.you ? 'You' : p.name} ${euro(total)}`);
+    tip.appendChild(row);
+  }
+  const sub = document.createElement('span');
+  sub.className = 'muted small';
+  sub.textContent = bettingOpen() ? (myChipsOn(item.betId).length ? `Click adds ${euro(selectedChip)} · right-click removes your last chip` : `Click to add a ${euro(selectedChip)} chip`) : 'No more bets';
+  tip.appendChild(sub);
+  const { w, h } = boardSize(orientation);
+  const board = $('board');
+  const felt = board.parentElement;
+  const x = board.offsetLeft + (item.anchor.x / w) * board.offsetWidth - felt.scrollLeft;
+  const y = board.offsetTop + (item.anchor.y / h) * board.offsetHeight;
+  tip.style.left = `${Math.min(Math.max(x, 130), felt.clientWidth - 130)}px`;
+  tip.style.top = `${y}px`;
+  tip.hidden = false;
+}
+
+function hidePreview() {
+  for (const el of document.querySelectorAll('.hl')) el.classList.remove('hl');
+  $('tooltip').hidden = true;
+}
+
+function highlight(nums) {
+  const set = new Set(nums);
+  for (const el of document.querySelectorAll('.bet-cell, .bet-zero, .track-cell')) el.classList.toggle('hl', set.has(Number(el.dataset.n)));
+}
+
+/** Map owner -> total on one bet, in seat order. */
+function ownersOn(betId) {
+  const totals = new Map();
+  for (const c of S.chips) if (c.bet === betId) totals.set(c.owner, (totals.get(c.owner) ?? 0) + c.value);
+  return S.players.filter((p) => totals.has(p.id)).map((p) => [p.id, totals.get(p.id)]);
+}
+
+// ---------------------------------------------------------------- racetrack
+
+function buildTrackView() {
+  const o = orientation;
+  const track = $('track');
+  track.className = `track ${o}`;
+  const { w, h } = trackSize(o);
+  const pct = (v, t) => `${(v / t) * 100}%`;
+  const { cells, inner, sectors } = buildTrack(o);
+  const nodes = [];
+  for (const s of sectors) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `track-sector sector-${s.key}`;
+    b.dataset.call = s.key;
+    const bet = expandAnnounced(s.key);
+    b.setAttribute('aria-label', `${bet.label}: ${bet.units} chips`);
+    Object.assign(b.style, { left: pct(inner.x, w), top: pct(inner.y, h), width: pct(inner.w, w), height: pct(inner.h, h), clipPath: s.clip });
+    nodes.push(b);
+    const l = document.createElement('span');
+    l.className = `track-label label-${s.key}`;
+    l.setAttribute('aria-hidden', 'true');
+    l.textContent = s.label;
+    l.style.left = pct(s.labelAt.x, w);
+    l.style.top = pct(s.labelAt.y, h);
+    nodes.push(l);
+  }
+  for (const c of cells) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `track-cell c-${colorOf(c.n)}`;
+    b.dataset.n = String(c.n);
+    b.textContent = String(c.n);
+    b.setAttribute('aria-label', `${c.n} and neighbours`);
+    Object.assign(b.style, { left: pct(c.rect.x, w), top: pct(c.rect.y, h), width: pct(c.rect.w, w), height: pct(c.rect.h, h) });
+    b.addEventListener('click', () => placeCall('neighbours', { number: c.n, count: nbCount }));
+    b.addEventListener('pointerenter', () => highlight(expandAnnounced('neighbours', { number: c.n, count: nbCount }).numbers));
+    b.addEventListener('pointerleave', hidePreview);
+    nodes.push(b);
+  }
+  track.replaceChildren(...nodes);
+  for (const b of document.querySelectorAll('[data-call]')) {
+    if (b.dataset.bound) continue;
+    b.dataset.bound = '1';
+    b.addEventListener('click', () => placeCall(b.dataset.call));
+    b.addEventListener('pointerenter', () => highlight(expandAnnounced(b.dataset.call).numbers));
+    b.addEventListener('pointerleave', hidePreview);
+  }
+}
+
+async function placeCall(key, opts = {}) {
+  if (!bettingOpen()) { toast('No more bets — wait for the next round.'); return; }
+  const r = await act('placeCall', { key, value: selectedChip, ...opts });
+  if (r.ok) toast(`${r.label}: ${r.chips.length} chips × ${euro(selectedChip)}.`);
+}
+
+// ---------------------------------------------------------------- render
+
+function render() {
+  if (!S || $('table').hidden) return;
+  const m = me();
+  if (!m) return;
+  const phase = S.round.phase;
+  const open = bettingOpen();
+  document.body.dataset.phase = phase;
+  document.body.classList.toggle('show-track', mobileTab === 'track');
+  document.body.classList.toggle('is-host', isHost());
+
+  // Header
+  $('table-name').textContent = S.room.name;
+  const seated = S.players.length;
+  $('table-sub').textContent = `${S.room.settings.mode === 'live' ? `Live dealer · ${S.room.settings.bettingSeconds} s` : 'Manual spin'} · ${seated} of ${S.room.settings.maxPlayers} players`;
+  $('my-balance').textContent = euro(m.balance);
+  $('my-table').textContent = euro(m.onTable);
+  const res = phase === 'result' ? S.me.lastResult : null;
+  $('my-delta').textContent = res && res.roundId === S.round.id && res.net ? signed(res.net) : '';
+  $('my-delta').className = `delta ${res?.net > 0 ? 'pos' : 'neg'}`;
+  $('settings-btn').hidden = !isHost();
+
+  // Players
+  const readyable = S.players.filter((p) => p.connected && !p.waiting);
+  const readyN = readyable.filter((p) => p.ready).length;
+  $('players-title').textContent = `Players · ${seated}`;
+  $('ready-count').textContent = phase === 'betting' ? `${readyN} of ${readyable.length} ready` : '';
+  $('players').replaceChildren(...S.players.map((p) => {
+    const li = document.createElement('li');
+    li.className = `player${p.id === S.you ? ' you' : ''}${p.connected ? '' : ' away'}`;
+    const av = avatar(p.name, p.color, p.fg);
+    const mid = document.createElement('div');
+    mid.className = 'player-mid';
+    const nm = document.createElement('span');
+    nm.className = 'player-name';
+    nm.textContent = p.name;
+    const tags = [p.id === S.you ? 'YOU' : '', p.host ? 'HOST' : ''].filter(Boolean).join(' · ');
+    if (tags) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tags; nm.append(' ', t); }
+    const st = document.createElement('span');
+    st.className = 'player-status';
+    if (!p.connected) { st.textContent = 'Reconnecting… seat kept'; st.classList.add('warn'); }
+    else if (p.waiting) { st.textContent = 'Joins next round'; st.classList.add('warn'); }
+    else if (phase === 'result' && p.result) { st.textContent = p.result.net > 0 ? 'Won' : p.result.net < 0 ? 'Lost' : (p.result.staked ? 'Even' : 'No bets'); st.classList.add(p.result.net > 0 ? 'pos' : p.result.net < 0 ? 'neg' : 'muted'); }
+    else if (p.ready && phase === 'betting') { st.textContent = 'Ready'; st.classList.add('pos'); }
+    else st.textContent = phase === 'betting' ? 'Betting' : 'Watching the wheel';
+    mid.append(nm, st);
+    const right = document.createElement('div');
+    right.className = 'player-right';
+    const bal = document.createElement('strong');
+    bal.textContent = euro(p.balance);
+    const sub = document.createElement('span');
+    if (phase === 'result' && p.result && p.result.staked) { sub.textContent = signed(p.result.net); sub.className = p.result.net >= 0 ? 'pos' : 'neg'; }
+    else { sub.textContent = p.onTable ? `${euro(p.onTable)} on table` : ''; sub.className = 'muted'; }
+    right.append(bal, sub);
+    li.append(av, mid, right);
+    return li;
+  }));
+
+  // Countdown and host controls
+  const live = S.room.settings.mode === 'live';
+  $('start-btn').hidden = !(isHost() && live && phase === 'betting');
+  $('start-btn').disabled = !(readyable.length && readyN === readyable.length);
+  $('start-btn').textContent = `Start now · ${readyN} of ${readyable.length} ready`;
+  $('spin-btn').hidden = !(isHost() && !live && phase === 'betting');
+  $('ride-switch').checked = S.me.ride;
+  $('ride-switch').disabled = phase === 'spinning';
+  $('mine-only').checked = mineOnly;
+
+  // Rack in my colour
+  const rack = $('rack');
+  if (rack.childElementCount !== CHIPS.length) {
+    rack.replaceChildren(...CHIPS.map((v) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rack-chip player-chip';
+      b.dataset.value = String(v);
+      b.textContent = euro(v);
+      b.setAttribute('aria-label', `${euro(v)} chip`);
+      b.addEventListener('click', () => { selectedChip = v; render(); });
+      return b;
+    }));
+  }
+  rack.style.setProperty('--pc', m.color);
+  rack.style.setProperty('--pfg', m.fg);
+  $('rack-label').textContent = `My chips · ${S.players.find((p) => p.id === S.you).colorName}`;
+  if (selectedChip > m.balance && m.balance >= 1) selectedChip = [...CHIPS].reverse().find((v) => v <= m.balance);
+  for (const b of rack.children) {
+    const v = Number(b.dataset.value);
+    b.disabled = !open || v > m.balance;
+    b.setAttribute('aria-pressed', String(v === selectedChip));
+  }
+  $('undo-btn').disabled = !open || !S.me.canUndo;
+  $('clear-btn').disabled = !open || !m.onTable;
+  const want = {};
+  for (const c of S.me.lastRoundChips) want[c.bet] = (want[c.bet] ?? 0) + c.value;
+  let cost = 0;
+  for (const [bet, amt] of Object.entries(want)) cost += Math.max(0, amt - myChipsOn(bet).reduce((s, c) => s + c.value, 0));
+  $('repeat-btn').disabled = !open || !cost || cost > m.balance;
+  $('repeat-btn').querySelector('span').textContent = cost ? `Repeat ${euro(cost)}` : 'Repeat';
+  const rb = $('ready-btn');
+  rb.disabled = !open;
+  rb.setAttribute('aria-pressed', String(S.me.ready));
+  rb.textContent = S.me.ready ? 'Ready ✓' : 'I’m ready';
+
+  // Board
+  $('board').classList.toggle('locked', !open);
+  $('track').classList.toggle('locked', !open);
+  const winN = phase === 'result' || phase === 'spinning' ? (phase === 'result' ? S.round.outcome : null) : null;
+  for (const el of $('board').querySelectorAll('.bet')) {
+    const n = el.dataset.n === undefined ? null : Number(el.dataset.n);
+    let win = false;
+    if (winN !== null) win = n !== null ? n === winN : (el.classList.contains('bet-outside') && getBet(el.dataset.bet).numbers.includes(winN));
+    el.classList.toggle('win', win);
+    el.classList.toggle('dim', winN !== null && n !== null && !win);
+  }
+  for (const el of document.querySelectorAll('.track-cell')) el.classList.toggle('win', winN !== null && Number(el.dataset.n) === winN);
+  $('board').querySelector('.dolly')?.remove();
+  if (winN !== null && itemByBet.has(`straight:${winN}`)) {
+    const it = itemByBet.get(`straight:${winN}`);
+    const { w, h } = boardSize(orientation);
+    const d = document.createElement('span');
+    d.className = 'dolly';
+    d.style.left = `${((it.rect.x + it.rect.w * 0.82) / w) * 100}%`;
+    d.style.top = `${((it.rect.y + it.rect.h * 0.2) / h) * 100}%`;
+    $('board').appendChild(d);
+  }
+  renderStacks();
+
+  // Wheel and history
+  const key = `${S.round.id}:${phase}`;
+  if (key !== wheelKey) {
+    wheelKey = key;
+    if (phase === 'spinning') {
+      const left = Math.max(300, S.round.endsAt - conn.serverNow());
+      wheel.drop(S.round.outcome, left, { minLaps: 4.5 });
+    } else wheel.rest(phase === 'result' ? S.round.outcome : (S.history[0] ?? 0));
+  }
+  $('history').replaceChildren(...S.history.slice(0, 12).map((n, i) => {
+    const li = document.createElement('li');
+    li.textContent = String(n);
+    li.className = `hist c-${colorOf(n)}${i === 0 ? ' latest' : ''}`;
+    return li;
+  }));
+  const st = { betting: ['Place your bets', '#4CC384'], spinning: ['No more bets', '#F19A9A'], result: [S.round.outcome !== null ? `${S.round.outcome} · ${cap(S.round.outcomeColor)}` : '', S.round.outcomeColor ? COLOR_HEX[S.round.outcomeColor] : '#A9B3AD'] }[phase];
+  $('status-text').textContent = st[0];
+  $('status-dot').style.background = st[1];
+
+  // Result card
+  $('result-card').hidden = phase !== 'result';
+  if (phase === 'result') {
+    const n = S.round.outcome;
+    $('result-badge').textContent = String(n);
+    $('result-badge').style.background = COLOR_HEX[colorOf(n)];
+    const d = describeNumber(n);
+    $('result-props').textContent = n === 0 ? '0 Green · all outside bets lose' : `${n} ${cap(d.color)} · ${cap(d.parity)} · ${d.half === 'low' ? '1–18' : '19–36'} · ${['1st', '2nd', '3rd'][d.dozen - 1]} dozen · Column ${d.column}`;
+    $('results').replaceChildren(...S.players.map((p) => {
+      const li = document.createElement('li');
+      li.className = `result-row${p.id === S.you ? ' you' : ''}`;
+      const name = document.createElement('span');
+      name.className = 'result-name';
+      name.textContent = p.id === S.you ? `${p.name} (you)` : p.name;
+      const detail = document.createElement('span');
+      detail.className = 'muted small';
+      if (p.id === S.you && S.me.lastResult?.lines.length) detail.textContent = S.me.lastResult.lines.map((l) => `${betName(l.betId)} ${l.won ? `+${euro(l.winnings)}` : `−${euro(l.stake)}`}`).join(' · ');
+      else detail.textContent = p.result?.staked ? `staked ${euro(p.result.staked)}` : 'no bets';
+      const net = document.createElement('strong');
+      net.textContent = p.result?.staked ? signed(p.result.net) : '—';
+      net.className = p.result?.net > 0 ? 'pos' : p.result?.net < 0 ? 'neg' : 'muted';
+      const left = document.createElement('div');
+      left.className = 'stack-2';
+      left.append(name, detail);
+      li.append(avatar(p.name, p.color, p.fg), left, net);
+      return li;
+    }));
+  }
+
+  renderMyBets();
+  if (inspectBet) renderInspector();
+  tick(true);
+}
+
+function renderStacks() {
+  const layer = $('stacks');
+  if (!layer) return;
+  const { w, h } = boardSize(orientation);
+  const byBet = new Map();
+  for (const c of S.chips) {
+    if (mineOnly && c.owner !== S.you) continue;
+    if (!byBet.has(c.bet)) byBet.set(c.bet, []);
+    byBet.get(c.bet).push(c);
+  }
+  const won = S.round.phase === 'result';
+  const nodes = [];
+  for (const [bet, chips] of byBet) {
+    const it = itemByBet.get(bet);
+    if (!it) continue;
+    const totals = new Map();
+    for (const c of chips) totals.set(c.owner, (totals.get(c.owner) ?? 0) + c.value);
+    const owners = S.players.filter((p) => totals.has(p.id));
+    const total = chips.reduce((s, c) => s + c.value, 0);
+    let acc = 0;
+    const ring = owners.map((p) => { const a = (acc / total) * 100; acc += totals.get(p.id); return `${p.color} ${a.toFixed(2)}% ${((acc / total) * 100).toFixed(2)}%`; }).join(', ');
+    const mine = totals.has(S.you);
+    const el = document.createElement('div');
+    el.className = `stack${mine ? ' mine' : ''}${won ? ' winner' : ''}`;
+    el.dataset.bet = bet;
+    el.style.left = `${(it.anchor.x / w) * 100}%`;
+    el.style.top = `${(it.anchor.y / h) * 100}%`;
+    el.style.background = `conic-gradient(${ring})`;
+    const inner = document.createElement('span');
+    inner.className = 'stack-total';
+    inner.textContent = total >= 1000 ? `${Math.round(total / 100) / 10}k` : `€${total}`;
+    el.appendChild(inner);
+    el.setAttribute('aria-hidden', 'true');
+    if (owners.length > 1 || mine) {
+      const badge = document.createElement('button');
+      badge.type = 'button';
+      badge.className = 'stack-badge';
+      badge.textContent = String(owners.length);
+      badge.title = 'Show who bet here';
+      badge.tabIndex = -1;
+      badge.addEventListener('click', (e) => { e.stopPropagation(); openInspector(bet); });
+      el.appendChild(badge);
+    }
+    if (mine) attachDrag(el, bet);
+    nodes.push(el);
+  }
+  layer.replaceChildren(...nodes);
+}
+
+function renderMyBets() {
+  const mine = new Map();
+  for (const c of S.chips) {
+    if (c.owner !== S.you) continue;
+    if (!mine.has(c.bet)) mine.set(c.bet, []);
+    mine.get(c.bet).push(c);
+  }
+  const open = bettingOpen();
+  $('mybets-empty').hidden = mine.size > 0;
+  $('mybets').replaceChildren(...[...mine].map(([bet, chips]) => {
+    const li = document.createElement('li');
+    const total = chips.reduce((s, c) => s + c.value, 0);
+    const name = document.createElement('div');
+    name.className = 'stack-2';
+    const t = document.createElement('strong');
+    t.textContent = `${getBet(bet).label} · ${euro(total)}`;
+    const counts = denomCounts(chips);
+    const sub = document.createElement('span');
+    sub.className = 'muted small';
+    sub.textContent = counts.map(([v, k]) => `${euro(v)}${k > 1 ? ` ×${k}` : ''}`).join(' + ');
+    name.append(t, sub);
+    const btns = document.createElement('div');
+    btns.className = 'mybet-actions';
+    for (const [v] of counts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-dark btn-sm';
+      b.textContent = `−${euro(v)}`;
+      b.setAttribute('aria-label', `Remove one ${euro(v)} chip from ${getBet(bet).label}`);
+      b.disabled = !open;
+      b.addEventListener('click', () => removeOne(bet, v));
+      btns.appendChild(b);
+    }
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.className = 'btn btn-dark btn-sm';
+    all.textContent = 'Remove';
+    all.setAttribute('aria-label', `Remove all your chips from ${getBet(bet).label}`);
+    all.disabled = !open;
+    all.addEventListener('click', async () => { const r = await act('removeBet', { bet }); if (r.ok) toast(`Removed your ${euro(r.removed)} from ${betName(bet)}.`); });
+    btns.appendChild(all);
+    li.append(name, btns);
+    return li;
+  }));
+}
+
+function denomCounts(chips) {
+  const m = new Map();
+  for (const c of chips) m.set(c.value, (m.get(c.value) ?? 0) + 1);
+  return [...m].sort((a, b) => b[0] - a[0]);
+}
+
+// ---------------------------------------------------------------- countdown
+
+function tick(fromRender = false) {
+  if (!S || $('table').hidden) return;
+  const r = S.round;
+  const now = conn.serverNow();
+  const live = S.room.settings.mode === 'live';
+  let title;
+  let time = '';
+  let pct = 0;
+  let color = '#4CC384';
+  if (r.phase === 'betting') {
+    if (S.me?.waiting) title = 'You join at the next betting round';
+    else if (live) {
+      const left = Math.max(0, r.endsAt - now);
+      title = left > 0 ? 'Bets close for everyone in' : 'No more bets';
+      time = `${Math.ceil(left / 1000)} s`;
+      pct = (left / (S.room.settings.bettingSeconds * 1000)) * 100;
+      if (left < 5000) color = '#E8B84A';
+    } else {
+      title = isHost() ? 'Place your bets · press Spin when everyone is ready' : 'Place your bets · the host will spin';
+      pct = 100;
+    }
+  } else if (r.phase === 'spinning') {
+    title = 'No more bets';
+    color = '#F19A9A';
+    pct = 100;
+  } else {
+    const left = Math.max(0, r.endsAt - now);
+    title = 'Next betting round in';
+    time = `${Math.ceil(left / 1000)} s`;
+    color = '#A9B3AD';
+    pct = (left / 6000) * 100;
+  }
+  $('cd-title').textContent = title;
+  $('cd-title').style.color = color;
+  $('cd-time').textContent = time;
+  $('cd-fill').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  $('cd-fill').style.background = color;
+  const wasOpen = !$('board').classList.contains('locked');
+  if (!fromRender && wasOpen !== bettingOpen()) render(); // the deadline passed on this screen
+}
+setInterval(() => tick(), 200);
+
+// ---------------------------------------------------------------- drag and drop (mouse / pen)
+
+function attachDrag(el, bet) {
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest('.stack-badge')) return; // the badge opens the inspector instead
+    if (e.pointerType === 'touch') {
+      // Touch: short tap places, long press inspects (no free dragging on phones).
+      const start = { x: e.clientX, y: e.clientY };
+      let fired = false;
+      const timer = setTimeout(() => { fired = true; openInspector(bet); }, LONG_PRESS_MS);
+      const end = (ev) => {
+        clearTimeout(timer);
+        el.removeEventListener('pointerup', end);
+        el.removeEventListener('pointermove', move);
+        if (!fired && ev.type === 'pointerup') onBetClick(bet);
+      };
+      const move = (ev) => { if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) { clearTimeout(timer); el.removeEventListener('pointermove', move); } };
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointermove', move);
+      return;
+    }
+    e.preventDefault();
+    const chip = myChipsOn(bet)[0];
+    if (!chip) return;
+    startDrag(e, el, bet, chip);
+  });
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!isTouchContext(e)) removeOne(bet); });
+}
+
+function startDrag(e, el, bet, chip) {
+  const start = { x: e.clientX, y: e.clientY };
+  let dragging = false;
+  let target = null;
+  const ghost = $('drag-ghost');
+  const drop = $('dropzone');
+  el.setPointerCapture(e.pointerId);
+  const where = (ev) => {
+    ghost.hidden = true;
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    ghost.hidden = !dragging;
+    if (under?.closest('#dropzone')) return 'remove';
+    const b = under?.closest('#board [data-bet]');
+    return b && !b.classList.contains('stack') ? b.dataset.bet : (under?.closest('.stack')?.dataset.bet ?? null);
+  };
+  const onMove = (ev) => {
+    if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+    if (!dragging) {
+      if (!bettingOpen()) { cleanup(); toast('No more bets — chips are locked.'); return; }
+      dragging = true;
+      ghost.textContent = euro(chip.value);
+      ghost.style.setProperty('--pc', me().color);
+      ghost.style.setProperty('--pfg', me().fg);
+      ghost.hidden = false;
+      drop.hidden = false;
+      document.body.classList.add('dragging');
+      hidePreview();
+    }
+    ghost.style.left = `${ev.clientX}px`;
+    ghost.style.top = `${ev.clientY}px`;
+    target = where(ev);
+    for (const x of document.querySelectorAll('.drop-target')) x.classList.remove('drop-target');
+    drop.classList.toggle('active', target === 'remove');
+    if (target && target !== 'remove' && target !== bet) $('board').querySelector(`.bet[data-bet="${CSS.escape(target)}"]`)?.classList.add('drop-target');
+  };
+  const onUp = async (ev) => {
+    const wasDragging = dragging;
+    const t = wasDragging ? where(ev) : null; // read the drop target before the remove area is hidden
+    cleanup();
+    if (!wasDragging) { onBetClick(bet); return; }
+    if (t === 'remove') {
+      const r = await act('remove', { chip: chip.id });
+      if (r.ok) toast(`Removed your ${euro(r.removed)} chip from ${betName(bet)}.`);
+    } else if (t && t !== bet) {
+      const r = await act('move', { chip: chip.id, to: t });
+      if (r.ok) toast(`Moved your ${euro(chip.value)} chip to ${betName(t)}.`);
+    } else {
+      toast('Move cancelled — your bet is unchanged.');
+    }
+  };
+  const onKey = (ev) => { if (ev.key === 'Escape') { cleanup(); toast('Move cancelled — your bet is unchanged.'); } };
+  function cleanup() {
+    el.removeEventListener('pointermove', onMove);
+    el.removeEventListener('pointerup', onUp);
+    el.removeEventListener('pointercancel', cleanup);
+    window.removeEventListener('keydown', onKey);
+    try { el.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+    ghost.hidden = true;
+    drop.hidden = true;
+    drop.classList.remove('active');
+    document.body.classList.remove('dragging');
+    for (const x of document.querySelectorAll('.drop-target')) x.classList.remove('drop-target');
+  }
+  el.addEventListener('pointermove', onMove);
+  el.addEventListener('pointerup', onUp);
+  el.addEventListener('pointercancel', cleanup);
+  window.addEventListener('keydown', onKey);
+}
+
+// ---------------------------------------------------------------- inspector (shared stack details)
+
+let inspectorOpenedAt = 0;
+function openInspector(bet) {
+  inspectBet = bet;
+  inspectorOpenedAt = Date.now();
+  hidePreview();
+  renderInspector();
+  $('inspector').hidden = false;
+  $('scrim').hidden = !mq.matches;
+  const it = itemByBet.get(bet);
+  const panel = $('inspector');
+  if (!mq.matches && it) {
+    const { w, h } = boardSize(orientation);
+    const r = $('board').getBoundingClientRect();
+    const x = r.left + (it.anchor.x / w) * r.width;
+    const y = r.top + (it.anchor.y / h) * r.height;
+    panel.style.left = `${Math.min(Math.max(x - 150, 12), innerWidth - 320)}px`;
+    panel.style.top = `${Math.min(y + 24 + scrollY, scrollY + innerHeight - 340)}px`;
+  } else {
+    panel.style.left = '';
+    panel.style.top = '';
+  }
+  $('insp-close').focus();
+}
+
+function closeInspector() {
+  inspectBet = null;
+  $('inspector').hidden = true;
+  $('scrim').hidden = true;
+}
+
+function renderInspector() {
+  const bet = inspectBet;
+  const b = getBet(bet);
+  const owners = ownersOn(bet);
+  const total = owners.reduce((s, [, t]) => s + t, 0);
+  $('insp-title').textContent = `${b.label} · ${euro(total)}`;
+  $('insp-sub').textContent = `${owners.length} player${owners.length === 1 ? '' : 's'} · pays ${b.payout}:1`;
+  const open = bettingOpen();
+  const mine = myChipsOn(bet);
+  $('insp-mine-head').hidden = !mine.length;
+  $('insp-mine').replaceChildren(...denomCounts(mine).map(([v, k]) => {
+    const li = document.createElement('li');
+    const chip = document.createElement('span');
+    chip.className = 'mini-chip';
+    chip.style.setProperty('--pc', me().color);
+    chip.style.setProperty('--pfg', me().fg);
+    chip.textContent = euro(v);
+    const label = document.createElement('span');
+    label.textContent = `${k} × ${euro(v)} chip${k > 1 ? 's' : ''}`;
+    const minus = document.createElement('button');
+    minus.type = 'button';
+    minus.className = 'btn btn-dark btn-sm';
+    minus.textContent = '−';
+    minus.setAttribute('aria-label', `Remove one ${euro(v)} chip`);
+    minus.disabled = !open;
+    minus.addEventListener('click', () => removeOne(bet, v));
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.className = 'btn btn-dark btn-sm';
+    plus.textContent = '+';
+    plus.setAttribute('aria-label', `Add a ${euro(v)} chip`);
+    plus.disabled = !open || v > me().balance;
+    plus.addEventListener('click', () => act('place', { bet, value: v }));
+    li.append(chip, label, minus, plus);
+    return li;
+  }));
+  const others = owners.filter(([id]) => id !== S.you);
+  $('insp-others-head').hidden = !others.length;
+  $('insp-others').replaceChildren(...others.map(([id, t]) => {
+    const p = playerById(id);
+    const li = document.createElement('li');
+    const dot = document.createElement('i');
+    dot.className = 'dot';
+    dot.style.background = p.color;
+    const name = document.createElement('span');
+    name.textContent = p.name;
+    const amt = document.createElement('strong');
+    amt.textContent = euro(t);
+    li.append(dot, name, amt);
+    return li;
+  }));
+  $('insp-remove-all').hidden = !mine.length;
+  $('insp-move').hidden = !mine.length;
+  $('insp-remove-all').disabled = !open;
+  $('insp-move').disabled = !open;
+  $('insp-remove-all').textContent = `Remove all mine (${euro(mine.reduce((s, c) => s + c.value, 0))})`;
+  if (!owners.length) closeInspector();
+}
+
+$('insp-close').addEventListener('click', closeInspector);
+// The click that follows lifting the finger after a long-press must not close the sheet.
+$('scrim').addEventListener('click', () => { if (Date.now() - inspectorOpenedAt > 700) closeInspector(); });
+$('insp-remove-all').addEventListener('click', async () => {
+  const bet = inspectBet;
+  const r = await act('removeBet', { bet });
+  if (r.ok) toast(`Removed your ${euro(r.removed)} from ${betName(bet)}.`);
+});
+$('insp-move').addEventListener('click', () => {
+  moveFrom = inspectBet;
+  closeInspector();
+  document.body.classList.add('moving');
+  toast(`Tap or click the new spot for your chips from ${betName(moveFrom)}. Escape cancels.`, 4000);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (moveFrom) { moveFrom = null; document.body.classList.remove('moving'); toast('Move cancelled — your bet is unchanged.'); }
+  if (inspectBet) closeInspector();
+});
+
+// ---------------------------------------------------------------- controls
+
+$('undo-btn').addEventListener('click', async () => { const r = await act('undo'); if (r.ok) toast(`Undone: ${euro(r.removed)} back to your balance.`); });
+$('clear-btn').addEventListener('click', async () => { const r = await act('clear'); if (r.ok) toast(`Cleared your bets: ${euro(r.removed)} back to your balance.`); });
+$('repeat-btn').addEventListener('click', () => act('repeat'));
+$('ready-btn').addEventListener('click', () => act('ready', { on: !S.me.ready }));
+$('start-btn').addEventListener('click', () => act('start'));
+$('spin-btn').addEventListener('click', () => act('start'));
+$('ride-switch').addEventListener('change', (e) => act('ride', { on: e.target.checked }));
+$('mine-only').addEventListener('change', (e) => { mineOnly = e.target.checked; render(); });
+$('nb-minus').addEventListener('click', () => { nbCount = Math.max(NEIGHBOUR_RANGE.min, nbCount - 1); $('nb-count').textContent = String(nbCount); });
+$('nb-plus').addEventListener('click', () => { nbCount = Math.min(NEIGHBOUR_RANGE.max, nbCount + 1); $('nb-count').textContent = String(nbCount); });
+for (const [id, tab] of [['tab-table', 'table'], ['tab-track', 'track']]) {
+  $(id).addEventListener('click', () => {
+    mobileTab = tab;
+    $('tab-table').setAttribute('aria-selected', String(tab === 'table'));
+    $('tab-track').setAttribute('aria-selected', String(tab === 'track'));
+    render();
+  });
+}
+$('invite-btn').addEventListener('click', async () => {
+  const url = S?.room.inviteUrl ?? `${location.origin}/t/${invite}`;
+  const local = /\/\/(localhost|127\.|\[::1\])/.test(url);
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(local ? 'Copied — but this address only works on this computer. Run “npm run share” for a link friends can open.' : 'Invitation link copied. Paste it into a chat with your friends.', local ? 6000 : 2600);
+  } catch {
+    prompt('Copy this invitation link:', url); // clipboard blocked: let the player copy it by hand
+  }
+});
+$('settings-btn').addEventListener('click', () => {
+  const s = S.room.settings;
+  for (const r of document.querySelectorAll('[name="s-mode"]')) r.checked = r.value === s.mode;
+  $('s-seconds').value = String(s.bettingSeconds);
+  $('s-max').value = String(s.maxPlayers);
+  $('settings-dialog').showModal();
+});
+$('settings-dialog').addEventListener('close', async () => {
+  if ($('settings-dialog').returnValue !== 'save') return;
+  const r = await act('settings', { settings: { mode: document.querySelector('[name="s-mode"]:checked').value, bettingSeconds: Number($('s-seconds').value), maxPlayers: Number($('s-max').value) } });
+  if (r.ok) toast('Table settings saved.');
+});
+$('leave-btn').addEventListener('click', () => {
+  $('leave-text').textContent = S.round.phase === 'betting'
+    ? 'Your chips come back to you and your seat is freed. You can join again with the invitation link, starting from €100.'
+    : 'Your chips in play are settled first, then your seat is freed.';
+  $('leave-dialog').showModal();
+});
+$('leave-dialog').addEventListener('close', async () => {
+  if ($('leave-dialog').returnValue !== 'leave') return;
+  await act('leave');
+  forgetSession();
+  conn.close();
+  location.href = '/mp';
+});
+mq.addEventListener('change', () => { wheel?.setRadial(mq.matches); buildBoard(); });
+
+start();
+
+// Read-only hooks for automated tests; the game never reads them.
+globalThis.__mp = { get state() { return S; }, get wheel() { return wheel; }, serverNow: () => conn.serverNow() };
