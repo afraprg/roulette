@@ -72,7 +72,7 @@ button:disabled { cursor: not-allowed; }
 .divider span { flex: 1; height: 1px; background: var(--border); }
 
 /* ---------------------------------------------------------------- game layout */
-.game { max-width: 1400px; margin: 0 auto; padding: 20px 28px 40px; display: flex; flex-direction: column; gap: 20px; }
+.game { max-width: 1400px; margin: 0 auto; padding: 20px 28px 170px; display: flex; flex-direction: column; gap: 20px; }
 .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .stat { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
@@ -225,7 +225,10 @@ button:disabled { cursor: not-allowed; }
 .tabs button[aria-selected="true"] { background: var(--gold); color: #1B1406; font-weight: 700; }
 
 /* ---------------------------------------------------------------- controls */
-.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px;
+  /* Pinned to the bottom of the window so chips and actions are always in reach. */
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; border-radius: 0; border-width: 1px 0 0;
+  padding: 12px max(28px, calc((100vw - 1400px) / 2 + 28px)) 14px; box-shadow: 0 -8px 24px rgba(0,0,0,.45); }
 .rack-block { display: flex; flex-direction: column; gap: 10px; }
 .rack { display: flex; gap: 12px; align-items: center; }
 .rack-chip { width: 52px; height: 52px; border-radius: 50%; border: 4px dashed; padding: 0; font-weight: 700; font-size: 14px;
