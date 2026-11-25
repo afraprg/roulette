@@ -107,6 +107,8 @@ body.mp { --seats-h: 76px; }
   font: 800 10px var(--font-ui); display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
 .stack-badge::before { content: ""; position: absolute; inset: -5px; } /* larger click target than it looks */
 .stack.pending { opacity: 0.72; }
+/* Stacks drawn for the end of a round are only pictures: the table is closed. */
+.stack.show-stack { pointer-events: none !important; cursor: default; }
 /* Phone layout: spots are narrow and details open with a long-press, so the badge must never steal a tap. */
 .vertical .stack-badge { pointer-events: none; }
 .vertical .stack { width: 28px; height: 28px; margin: -15px 0 0 -14px; }
@@ -194,6 +196,8 @@ body.moving .board .bet { cursor: copy; }
   .mybets-card, .result-card { order: 4; }
   .seats { flex: none; }
   .mybets-card { padding: 10px 16px; }
+  /* Bets and results take the same room, so the table never jumps between rounds. */
+  .mybets-card, .result-card { min-height: 150px; }
   .mybets-card .card-head { margin-bottom: 2px; }
   .mybets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; max-height: 104px; align-content: start; }
   .mybets li { flex-wrap: nowrap; height: 52px; padding: 0; }

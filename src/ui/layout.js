@@ -117,3 +117,11 @@ export function chipAnchor(item) {
   if (h >= 1.9 * w) return { x: x + w / 2, y: y + h * 0.84 };
   return item.anchor;
 }
+
+/**
+ * Where the dealer stands, in board units: just past the zero end of the layout (the wheel
+ * side). Losing chips are swept there and payouts come from there.
+ */
+export function dealerPoint(orientation) {
+  return mapPoint(orientation, -0.75, 1.5);
+}

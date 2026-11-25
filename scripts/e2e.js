@@ -13,12 +13,13 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
+import { TIMING } from '../src/dealer.js'; // the same timings the game uses
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ENGINES = { chromium, firefox, webkit };
 const which = (process.argv[2] ?? 'chromium,firefox,webkit').split(',');
 const ROUNDS = Number(process.argv[3] ?? 30);
-const TIMING = { BET_OPEN_MS: 10000, LAST_BETS_MAX_MS: 12000, DROP_MS: 3000, MANUAL_DROP_MS: 4500, RESULT_MS: 5000 };
+
 
 // ---------------------------------------------------------------- static server
 
@@ -88,6 +89,16 @@ async function clickCenter(page, selector) {
 
 async function newPage(context) {
   const page = await context.newPage();
+  // Count the looping ball sound, so the tests can check it stops when the ball does.
+  await page.addInitScript(() => {
+    window.__rolls = { started: 0, stopped: 0 };
+    const P = globalThis.AudioBufferSourceNode?.prototype;
+    if (!P) return;
+    const start = P.start;
+    const stop = P.stop;
+    P.start = function (...a) { if (this.loop) window.__rolls.started++; return start.apply(this, a); };
+    P.stop = function (...a) { if (this.loop) window.__rolls.stopped++; return stop.apply(this, a); };
+  });
   page.on('pageerror', (e) => current.failures.push(`page error: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') current.failures.push(`console error: ${m.text()}`); });
   await page.goto(URL_);
@@ -116,6 +127,16 @@ async function manualRound(page, label, { reducedMotion = false } = {}) {
   if (Math.random() < 0.3) await page.evaluate(() => document.querySelector('.track-cell[data-n="17"]').click());
   const before = await st(page);
   const layout = before.layout;
+  // Record every balance the player sees from now until the next round (after the count-down
+  // from placing the last chip has finished).
+  await runFor(page, 1000);
+  await page.evaluate(() => {
+    window.__shown = [];
+    window.__balanceWatch?.disconnect();
+    const el = document.getElementById('balance');
+    window.__balanceWatch = new MutationObserver(() => window.__shown.push(Number(el.textContent.replace(/[^\d]/g, ''))));
+    window.__balanceWatch.observe(el, { childList: true, characterData: true, subtree: true });
+  });
   await clickCenter(page, '#spin-btn');
   const p = await g(page, () => ({ name: window.__roulette.phase.name, outcome: window.__roulette.phase.outcome }));
   check(p.name === 'closed', `${label}: Spin closes betting`, p.name);
@@ -142,7 +163,36 @@ async function manualRound(page, label, { reducedMotion = false } = {}) {
   check(onTable === (ride ? exp.winningStake : 0), `${label}: winning stakes ${ride ? 'ride' : 'returned'}`);
   check(after.balance + onTable === after.startingBalance + after.totalNet, `${label}: money conserved`);
   check(after.roundsPlayed === s0.roundsPlayed + 1, `${label}: exactly one settlement`);
-  await runFor(page, TIMING.RESULT_MS + 100);
+
+  // The end of the round as at a real table: chips stay, losers are swept, winners paid, and
+  // only then does the balance move. (Times follow SHOW in src/ui/croupier.js.)
+  const table = () => g(page, () => ({
+    shown: Number(document.getElementById('balance').dataset.value),
+    stakes: [...document.querySelectorAll('#chips-layer .chip[data-bet]')].map((c) => c.dataset.bet).sort(),
+    rolls: window.__rolls,
+  }));
+  const bets = Object.keys(layout).sort();
+  const winners = after.lastResult.lines.filter((l) => l.won).map((l) => l.betId).sort();
+  const t1 = await table();
+  check(t1.shown === before.balance, `${label}: balance holds while the number is announced`, `${t1.shown} vs ${before.balance}`);
+  check(JSON.stringify(t1.stakes) === JSON.stringify(bets), `${label}: every chip stays on the table after the ball lands`, `${t1.stakes} vs ${bets}`);
+  if (!reducedMotion) check(t1.rolls.started === t1.rolls.stopped, `${label}: ball sound stopped with the ball`, JSON.stringify(t1.rolls));
+  await runFor(page, 2300);
+  const t2 = await table();
+  check(JSON.stringify(t2.stakes) === JSON.stringify(winners), `${label}: losing chips swept, winning chips stay`, `${t2.stakes} vs ${winners}`);
+  check(t2.shown === before.balance, `${label}: balance still holds before the payout`);
+  await runFor(page, 3200);
+  const t3 = await table();
+  const riding = Object.keys(after.layout).sort();
+  check(t3.shown === after.balance, `${label}: balance credited when the dealer pays`, `${t3.shown} vs ${after.balance}`);
+  check(JSON.stringify(t3.stakes) === JSON.stringify(riding), `${label}: only riding stakes left after the payout`, `${t3.stakes} vs ${riding}`);
+  // The balance only ever moves one way, from the old amount to the new one: no jump ahead.
+  const seen = await g(page, () => window.__shown);
+  const lo = Math.min(before.balance, after.balance);
+  const hi = Math.max(before.balance, after.balance);
+  const oneWay = seen.every((v, i) => v >= lo && v <= hi && (i === 0 || v >= seen[i - 1]));
+  check(oneWay, `${label}: balance moves once, at the payout`, seen.join(','));
+  await runFor(page, TIMING.RESULT_MS - 5500 + 100);
   check((await phase(page)) === 'betting', `${label}: next round opens`);
   return n;
 }

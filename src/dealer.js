@@ -18,7 +18,7 @@ export const TIMING = Object.freeze({
   LAST_BETS_MAX_MS: 12_000,
   DROP_MS: 3_000,
   MANUAL_DROP_MS: 4_500, // manual spins launch and drop in one go, so the ball needs longer
-  RESULT_MS: 5_000,
+  RESULT_MS: 7_000, // the dealer sweeps losing chips, pays the winners, then lifts the marker
 });
 
 const realClock = {

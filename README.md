@@ -35,6 +35,10 @@ npm run share        # same, plus a public ngrok link for friends anywhere
 - **Manual spin mode:** the table waits for you to press Spin.
 - **Keep winning bets on the table:** on, winning stakes ride the next spin (casino style);
   off, they come back to your balance with the winnings.
+- **End of a round:** as at a real table, every chip stays on the layout while the number is
+  announced. The dealer then sweeps the losing chips, sets each payout beside its winning
+  stake and pushes the money to your balance; the balance moves when it arrives. Winning
+  stakes that ride stay on the table. The next round opens 7 s after the ball lands.
 - **Sound:** chip, ball and result sounds are synthesized in the browser (no audio files). The
   speaker button in the top bar mutes them; the choice is remembered on the device.
 - **Layouts:** large windows show the table and the racetrack together; laptop-height windows,
@@ -63,7 +67,7 @@ npm run e2e:mp       # multiplayer in real browsers
 | `src/game.js` | Pure game state: balance, layout, settings, exactly-once settlement |
 | `src/dealer.js` | Round timing: live dealer and manual spin |
 | `src/storage.js` | localStorage persistence and the one-tab-at-a-time lock |
-| `src/ui/` | Board and racetrack geometry, SVG wheel (`wheelView.js`), sounds (`sound.js`), small effects (`fx.js`), DOM wiring |
+| `src/ui/` | Board and racetrack geometry, SVG wheel (`wheelView.js`), sounds (`sound.js`), the dealer's sweep and payout (`croupier.js`), small effects (`fx.js`), DOM wiring |
 | `styles.css` | Design system and the four layouts (desktop, tablet, phone, phone landscape) |
 | `scripts/validate.js` | Statistical validation |
 | `scripts/e2e.js` | Cross-browser end-to-end tests |

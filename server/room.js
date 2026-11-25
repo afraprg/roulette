@@ -31,7 +31,7 @@ export const LIMITS = Object.freeze({
 });
 export const TIMES = Object.freeze({
   SPIN_MS: 5_000, // ball launch + drop, the same on every screen
-  RESULT_MS: 6_000, // result shown before the next betting round
+  RESULT_MS: 7_500, // result, chips swept and winners paid, before the next betting round
   HOST_GRACE_MS: 15_000, // host away this long -> host passes to the next player
   SEAT_TTL_MS: 10 * 60_000, // disconnected players without chips are removed after this
 });

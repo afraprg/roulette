@@ -211,8 +211,22 @@ async function run(name, type) {
       for (const [bet, stake] of Object.entries(layouts[pl.id] ?? {})) { const nums = numbersOf(bet); if (nums.includes(n)) win += stake * (36 / nums.length - 1); else lost += stake; }
       check(pl.balance + pl.onTable === totals0[pl.id] + win - lost, `${pl.name}: balance exact after settlement`);
     }
+    // The end of the round as at a real table: every stack stays while the number is announced,
+    // and balances move only when the dealer has paid (times follow SHOW in src/ui/croupier.js).
+    const betsAtSpin = [...new Set(frozen.chips.map((c) => c.bet))].sort();
+    const hostBefore = frozen.players.find((p) => p.id === frozen.you).balance;
+    const early = await Promise.all(everyone.map((p) => p.evaluate(() => [...new Set([...document.querySelectorAll('#stacks .stack[data-bet]')].map((e) => e.dataset.bet))].sort())));
+    check(early.every((b) => JSON.stringify(b) === JSON.stringify(betsAtSpin)), 'every screen: all stacks stay after the ball lands', JSON.stringify({ early, betsAtSpin }));
+    const heldBal = await host.evaluate(() => Number(document.getElementById('my-balance').dataset.value));
+    check(heldBal === hostBefore, 'host balance holds until the dealer pays', `${heldBal} vs ${hostBefore}`);
     await host.screenshot({ path: join(SHOTS, `mp-${name}-desktop-result.png`) });
     await phone.screenshot({ path: join(SHOTS, `mp-${name}-phone-result.png`) });
+    await sleep(5200);
+    const hostAfter = settled.players.find((p) => p.id === settled.you).balance;
+    const late = await host.evaluate(() => ({ bal: Number(document.getElementById('my-balance').dataset.value), bets: [...new Set([...document.querySelectorAll('#stacks .stack[data-bet]')].map((e) => e.dataset.bet))].sort() }));
+    const ridingBets = [...new Set(settled.chips.map((c) => c.bet))].sort();
+    check(late.bal === hostAfter, 'host balance credited after the payout', `${late.bal} vs ${hostAfter}`);
+    check(JSON.stringify(late.bets) === JSON.stringify(ridingBets), 'after the payout only riding stacks remain', JSON.stringify({ late: late.bets, ridingBets }));
     check(server().check() === null, 'server money check after settlement', server().check());
 
     // ---- 11. Reconnect: reload during betting keeps the seat and chips
