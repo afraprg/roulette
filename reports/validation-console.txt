@@ -1,0 +1,28 @@
+Validated 10,000,000 spins in 112 s: 26/26 checks passed
+PASS  [Distribution] Each number 1/37 (chi-square, 36 df): p=0.3868  χ² = 37.81
+PASS  [Distribution] No single number stands out (max |z|, Bonferroni ×37): p=0.0528  max |z| = 3.19
+PASS  [Distribution] Red / black / green (chi-square, 2 df): p=0.5341  χ² = 1.254
+PASS  [Distribution] Odd / even / zero (chi-square, 2 df): p=0.6519  χ² = 0.856
+PASS  [Distribution] Low / high / zero (chi-square, 2 df): p=0.5616  χ² = 1.154
+PASS  [Distribution] Dozens and zero (chi-square, 3 df): p=0.7979  χ² = 1.014
+PASS  [Distribution] Columns and zero (chi-square, 3 df): p=0.0153  χ² = 10.425
+PASS  [Distribution] Wheel quarters (chi-square, 3 df): p=0.5249  χ² = 2.236
+PASS  [Independence] Number vs number 1 spin earlier (37×37 table, 1296 df): p=0.3973  χ² = 1308.6
+PASS  [Independence] Number vs number 2 spins earlier (37×37 table, 1296 df): p=0.1024  χ² = 1360.9
+PASS  [Independence] Serial correlation, lags 1–10 (Bonferroni ×10): p=0.6330  max |r| = 5.87e-4
+PASS  [Independence] Runs test red / not red: p=0.1273  runs 4,993,869 vs 4,996,278, z = -1.52
+PASS  [Independence] Runs test odd / not odd: p=0.9094  z = 0.11
+PASS  [Independence] Runs test low / not low: p=0.1655  z = 1.39
+PASS  [Streaks] Red streak lengths match geometric law (chi-square, 11 df): p=0.6050  χ² = 9.18, longest 21 (typical ≈ 21.4)
+PASS  [Streaks] Black streak lengths match geometric law (chi-square, 11 df): p=0.4667  χ² = 10.72, longest 22 (typical ≈ 21.4)
+PASS  [Streaks] Same number twice in a row (1/37): p=0.6353  270,027 vs 270,270 expected, z = -0.47
+PASS  [Streaks] Same number three times in a row (1/1369): p=0.3650  7,382 vs 7,305 expected, z = 0.91
+PASS  [House edge] Exact edge is 1/37 for all 157 positions and 152 call bets: p=exact  0 deviations
+PASS  [House edge] Simulated edge within sampling error for every position (Bonferroni ×309): p=0.4413  worst |z| = 3.19
+PASS  [Game engine] Edge through the real engine ≈ 2.70%: p=0.0883  2.527% ± 0.202% (95% CI), z = -1.70
+PASS  [Game engine] Every round re-computed independently (36/k − 1): p=exact  0 errors in 10,000,000 rounds
+PASS  [Game engine] Money conserved and never negative: p=exact  0 failures, 0 negative balances
+PASS  [Game engine] Settling twice never pays twice: p=exact  0 failures
+PASS  [No manipulation] Outcomes ignore what the player covers: p=0.3350  hit rate z = 0.96
+PASS  [No manipulation] Outcomes ignore the balance (above vs below €100, 36 df): p=0.5289  χ² = 34.73
+exit=0

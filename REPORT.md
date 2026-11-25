@@ -1,0 +1,97 @@
+# European Roulette: final audit and implementation report
+
+## 1. What was built
+
+The game is client-side only: no backend, no database, no login, no real money.
+
+| Feature | Where | How it works |
+|---|---|---|
+| Fixed €100 start | `src/game.js`, start screen | Every new game, including after New game or going bankrupt, starts with exactly €100. The €2–€5,000 picker is gone. A saved game can be continued. |
+| Racetrack call bets | `src/announced.js`, `src/ui/racetrack.js` | Voisins du Zéro (9 chips), Tiers du Cylindre (6), Orphelins (5), Jeu Zéro (4), and any number with 1–4 neighbours each side. Each is placed as its rulebook pattern of ordinary layout chips, so the payouts and the 2.70% edge are unchanged. A call bet is placed all-or-nothing and undone as one action. |
+| Live dealer and Manual spin | `src/dealer.js` | **Live:** "Place your bets" for at least 10 s, ball launched with bets still open, "No more bets" at a random 4–12 s. **Manual:** the table waits for Spin. Modes can only be switched while betting is open and no ball is in play. |
+| Keep winning bets on the table | `src/game.js` (`settings.ride`) | On: winning stakes stay on the layout. Off: they come back with the winnings. Same money either way. |
+| Responsive layouts | `styles.css`, `src/ui/app.js` | Desktop: table plus racetrack. Phone: vertical table, Table / Racetrack tabs, sector buttons, fixed bottom bar. |
+
+## 2. Audit findings and fixes
+
+| # | Finding | Severity | Fix |
+|---|---|---|---|
+| 1 | Two tabs on the same saved game each ran a dealer and overwrote each other's save, so a round could be played or paid twice | **High** | One tab owns the table. Every save and every state change first checks ownership, and a tab that lost it stops and shows "This game is open in another tab". The check reads the current owner, not the event value, so simultaneous claims leave exactly one owner. |
+| 2 | An edited save's Undo log could refund more than was staked, creating money | Medium (self-cheat) | `restore()` rejects any save whose Undo entries exceed the chips on each bet, plus invalid history or settings. |
+| 3 | `:has()` CSS selectors fail silently in older Firefox and Safari | Low | Replaced with plain classes. |
+| 4 | On a 375 px phone in live mode, the dealer status text widened the fixed control bar past the screen and hid the €50 chip | Medium (visual) | Fixed the flex layout. The browser tests now check that nothing is wider than the screen, in both tabs and both modes. |
+| 5 | Tab-hidden pause, reload mid-drop and crash recovery | — | Verified working; no change needed. |
+| RNG | `crypto.getRandomValues` with rejection sampling (no modulo bias), no input from game state | — | **No flaw found; not modified.** |
+
+## 3. Automated tests
+
+**Unit tests: `npm test`, 64 tests, all pass.**
+- **Every bet × every number:** an independent rebuild of all 157 layout positions from grid geometry, settled against every number 0–36 at 5 stake sizes. Expected payouts come from the rulebook rule 36 ÷ k − 1, where k is the number of numbers covered. 29,045 checks.
+- **Racetrack:** all 152 call bets (4 sector bets + 37 numbers × 4 neighbour counts) × 5 chip values × 37 numbers, against chip patterns written out from the rulebook (28,120 checks). Every pair of sector bets placed together settles as the sum of its parts.
+- **Rulebook constants:** wheel order, colours, and zero handling (no La Partage or En Prison).
+- **Dealer:** mode switching in every phase (allowed only while betting is open), spam-clicking Spin, one outcome per round.
+- **Recovery:** closing the browser during the drop or the result, in live and manual mode: no second outcome and exactly one payout.
+- **Multi-tab lock:** simulated races with storage events arriving reordered, an outdated tab trying to save, ownership handed back, an owner crashing, and an outdated dealer firing after a takeover.
+- **Ball position:** 20,000 simulated drops all end on the drawn number.
+
+**Browser tests: `npm run e2e`, with Playwright, real mouse clicks and a fake clock.**
+
+| Engine | Version | Checks | Failures | Fully verified rounds |
+|---|---|---:|---:|---:|
+| Chromium | 159.0.8154.6 | 599 | 0 | 43 |
+| WebKit (Safari engine) | 27.2 | 599 | 0 | 43 |
+| Firefox | 1572 build | not run | — | — |
+
+What each verified round checks:
+- the ball's resting pocket, the drawn number, the result banner and the history all agree;
+- the net is re-computed independently, and the balance is credited correctly with keep-winners on and off;
+- money is conserved and the round is settled exactly once;
+- the outcome is saved before the animation starts.
+
+The browser runs also cover:
+- every bet type placed by a real mouse click on its exact line or corner, and all racetrack sectors and neighbours;
+- live-mode switching refused during last bets, the drop and the result;
+- refreshing the page mid-drop, and closing the tab mid-drop;
+- two tabs taking over 10 times simultaneously (exactly one tab plays each time), a takeover mid-drop (one outcome, one payout), and recovery after the owner tab crashes;
+- the phone layout at 375×812;
+- reduced-motion mode.
+
+Screenshots are in `reports/screens/`.
+
+**Firefox:** Playwright's Firefox build exits on this Mac (macOS 27.2.1) with "Could not find profile folder" before any page loads, wherever the profile is placed and with the sandbox off. Fixing that would need system changes, which were out of scope. Firefox is therefore covered only by code review: no `:has()`, and standard ES modules, `<dialog>`, `aspect-ratio`, `clip-path` and `crypto.getRandomValues`.
+
+## 4. Statistical validation: 10,000,000 spins
+
+`npm run validate` took 112 s. All p-values are as drawn; nothing was re-drawn or tuned. A check is flagged only below p = 0.001. **Result: 26 of 26 passed.** Full tables are in `reports/validation.md`.
+
+| Area | Result |
+|---|---|
+| Each number 1/37 | χ² = 37.81 (36 df), p = 0.39. The most deviant single number has z = 3.19, Bonferroni p = 0.053. |
+| Red / black / green | 48.636% / 48.657% / 2.707% (expected 48.649 / 48.649 / 2.703); p = 0.53 |
+| Odd / even | 48.651% / 48.642%; p = 0.65 |
+| Low / high | 48.637% / 48.656%; p = 0.56 |
+| Dozens / columns / wheel quarters | p = 0.80 / **0.015** / 0.52 |
+| Independence | Lag-1 and lag-2 37×37 tables: p = 0.40 and 0.10. Serial correlation lags 1–10: max \|r\| = 5.9e-4. Runs tests for red, odd and low: p = 0.13, 0.91, 0.17. |
+| Streaks | Red and black streak lengths follow the geometric law (p = 0.61, 0.47). Longest red streak 21, black 22; about 21.4 is typical for 10M spins. |
+| Repeats | Same number twice in a row: 270,027 vs 270,270 expected. Three times: 7,382 vs 7,305. |
+| House edge | Exactly 1/37 for all 157 positions and 152 call bets. Simulated edges by type average 2.57%–2.74%, all within sampling error (worst \|z\| = 3.19 over 309 bets, p = 0.44 after correction). |
+| Game engine | 10M rounds by a random player (2.3M call bets, 4.4M rounds with keep-winners off). Edge 2.527% ± 0.202%, z = −1.70, p = 0.09. |
+| Payouts and balance | 0 payout errors in 10M independently recomputed rounds; 0 money-conservation failures; 0 negative balances; 0 double payouts. |
+| No manipulation | Outcomes don't follow the numbers the player covers (p = 0.34) or the player's balance (p = 0.53). |
+
+**Notes on the low values:**
+- The columns test (p = 0.015) and the most-deviant-number test (p = 0.053) are the lowest of 26 tests. With 26 tests, one or two values under 0.05 are expected by chance.
+- The 1M-spin run and the 200k smoke run showed no column effect.
+- The engine edge of 2.53% is 1.7 standard errors from 2.70%. Its large error bar comes from the high-variance straight-up and split bets the random player makes.
+- None of these was adjusted.
+
+## 5. Remaining limitations
+
+- **Firefox** was not tested in a real engine, because Playwright's Firefox won't start on this macOS version.
+- **Real phones and real Safari** were not tested. WebKit with touch at 375×812 was tested instead.
+- **The video review** of real casino play was frame sampling with no audio.
+- **No table limits** apply besides the player's balance. The racetrack offers the standard call bets but not every regional variant (e.g. "Final" bets).
+- **Statistics can't prove randomness.** They can only fail to detect bias. Fairness rests on the browser's CSPRNG and the rejection sampling, which are reviewed and tested.
+- **The save lives in localStorage,** so a player can edit their own save. Edits are consistency-checked but can't be prevented without a server.
+- **Pausing while hidden:** live mode pauses betting while the tab is hidden, which a real table wouldn't do. A ball already dropping always finishes.
+- **The small phone wheel** (134 px) has small numbers. The history strip and the full-screen wheel during the drop are readable.
