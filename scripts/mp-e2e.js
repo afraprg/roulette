@@ -233,6 +233,43 @@ async function run(name, type) {
     check(after.round.outcome === server().round.outcome, 'reload mid-spin: same outcome');
     for (const p of everyone) await until(p, () => window.__mp.state.round.phase === 'result', null, 10000);
 
+    // ---- 11b. Out of chips on the phone: sheet, "Just watch", reopen, top-up announced to all
+    await until(host, () => window.__mp.state.round.phase === 'betting', null, 8000);
+    const lenaId = (await st(phone)).you;
+    {
+      const srv = server();
+      const pl = srv.players.get(lenaId);
+      for (const c of [...srv.chips.values()]) if (c.owner === lenaId) { srv.chips.delete(c.id); pl.balance += c.value; }
+      pl.totalNet -= pl.balance; // lose everything (keeps the books consistent)
+      pl.balance = 0;
+      srv.changed();
+    }
+    await until(phone, () => window.__mp.state.me.outOfChips === true);
+    check(await phone.isVisible('#topup'), 'phone: out-of-chips sheet appears');
+    await phone.screenshot({ path: join(SHOTS, `mp-${name}-phone-out-of-chips.png`) });
+    await phone.locator('#topup-later').tap();
+    check(!(await phone.isVisible('#topup')) && (await phone.isVisible('#topup-open')), '"Just watch for now" hides the sheet and leaves a button to get chips');
+    await phone.locator('#topup-open').tap();
+    await phone.locator('#topup-btn').tap();
+    await until(phone, () => window.__mp.state.me.balance === 100 && window.__mp.state.me.received === 200);
+    check(!(await phone.isVisible('#topup')), 'sheet closes after the top-up');
+    await until(host, () => /Lena took €100 more chips/.test(document.getElementById('toast').textContent), null, 5000);
+    check(true, 'the table is told about the top-up');
+    const lenaRow = await host.evaluate((id) => window.__mp.state.players.find((p) => p.id === id), lenaId);
+    check(lenaRow.received === 200 && lenaRow.total === lenaRow.balance + lenaRow.onTable - 200, 'received and result are tracked separately', JSON.stringify(lenaRow));
+    check(server().check() === null, 'money check after top-up', server().check());
+
+    // ---- 11c. Host restarts the table through the settings dialog
+    await clickAt(guests[1], '#board .bet[data-bet="black"]');
+    await host.click('#settings-btn');
+    await host.click('#restart-open');
+    await host.click('#restart-dialog button[value="restart"]');
+    for (const p of everyone) await until(p, () => window.__mp.state.history.length === 0 && window.__mp.state.chips.length === 0 && window.__mp.state.players.every((x) => x.balance === 100 && x.received === 100), null, 8000);
+    check(true, 'restart: every player back to €100, no chips, no history');
+    await until(guests[0], () => /restarted the table/.test(document.getElementById('toast').textContent), null, 5000);
+    check(true, 'restart is announced to the other players');
+    check(server().check() === null, 'money check after restart', server().check());
+
     // ---- 12. Host leaves abruptly: the host role passes on and the table keeps going
     await until(guests[0], () => window.__mp.state.round.phase === 'betting', null, 6000);
     await pages[0].ctx.close();

@@ -53,6 +53,18 @@ same Wi-Fi can join if you start it with `HOST=0.0.0.0 npm run share`.
 4. **Result** — the server settles each player independently, exactly once. Winning bets stay
    on the table if you keep "Keep my winning bets on the table" on.
 
+## Running out of chips, totals and restarting
+
+- **Out of chips** (nothing in hand, nothing on the table): a panel (a bottom sheet on phones)
+  offers **Get €100 more chips**, free and virtual, without leaving the table. "Just watch for
+  now" hides it and leaves a **Get €100 chips** button in the bar. The whole table is told
+  ("Lena took €100 more chips (2nd time)"). The host can switch top-ups off in Table settings.
+- **Totals kept apart:** every player shows *received* (the €100 start plus top-ups) and
+  *result* (chips now − received), so top-ups never hide losses. Your result is also in the header.
+- **Restart the table** (host, Table settings → Restart table…, confirmed; only while betting is
+  open): chips on the table go back to their owners, everyone returns to €100, totals and history
+  are cleared, players keep their seats. Everyone is told.
+
 ## Your chips
 
 | | Desktop | Phone |

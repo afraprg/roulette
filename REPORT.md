@@ -185,7 +185,9 @@ details on demand). See `MULTIPLAYER.md` for setup and architecture.
 - ngrok's free plan may show its own one-time notice page to first-time visitors.
 - Server memory is the only store: restarting the server ends every table.
 
-### Proposed, awaiting approval (see the design canvas, “Proposal: more chips, chip totals, table restart”)
-- **Out of chips:** an in-place “Get €100 more chips” prompt (host can disable top-ups), announced to the table.
-- **Separate totals:** chips received (start + top-ups) and result (chips now − received) per player.
-- **Host restart:** confirmed reset of the whole table to €100 each, only while betting is open.
+### Approved and built (version 3.2)
+- **Out of chips:** in-place “Get €100 more chips” (panel on desktop, bottom sheet on phones, “Just watch for now”), only when a player has nothing in hand or on the table; host can disable top-ups; announced to the table.
+- **Separate totals:** per player *received* (start + top-ups) and *result* (chips now − received); the server's money check now verifies `balance + on table = received + net` and `received = €100 + top-ups × €100`.
+- **Host restart:** confirmed, only while betting is open; chips returned, everyone to €100, totals and history cleared, a new round id so anything sent before the restart is refused as stale.
+
+Tests: 3 new room tests (top-up rules, host switch, restart incl. stale-message refusal); multiplayer browser test extended with the phone out-of-chips sheet, “Just watch”, reopen, top-up announcement, received/result tracking and a restart through the settings dialog (Chromium 49 checks, WebKit 48, 0 failures). Full suite 100/100; single-player 599/599 per engine; resilience suite passes; live ngrok check passes again (105–158 ms). Validated engine files unchanged.

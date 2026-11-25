@@ -11,9 +11,9 @@
   "failures": [],
   "url": "https://<tunnel>.ngrok-free.app",
   "rtts": [
-    173,
-    100,
-    98
+    158,
+    108,
+    105
   ],
   "interstitial": false
 }
