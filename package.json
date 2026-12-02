@@ -2,6 +2,7 @@
   "name": "european-roulette",
   "version": "3.2.0",
   "private": true,
+  "license": "MIT",
   "description": "Client-side European single-zero roulette with virtual chips.",
   "type": "module",
   "scripts": {

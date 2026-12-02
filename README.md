@@ -262,4 +262,23 @@ See [REPORT.md](REPORT.md) for the audit, test results, statistics and limitatio
 
 ## Disclaimer
 
-This is a game with virtual chips only. Nothing can be bought, won or cashed out.
+This is a free game for entertainment only. It is not gambling and offers no real-money
+gambling:
+
+- The chips are virtual and have **no monetary value**. They cannot be bought, sold, traded,
+  exchanged or cashed out, and nothing of value can be won.
+- Playing gives no skill or advantage at real-money roulette. In real roulette the house always
+  has an edge (2.7% on a single-zero wheel).
+- Do not use this game to settle real bets. If you host a table for others, you are responsible
+  for following the laws where you and your players live.
+- Intended for adults (18+, or the legal age in your country).
+
+If gambling is causing you problems, help is available, for example at
+[BeGambleAware](https://www.begambleaware.org) (UK), [1-800-GAMBLER](https://www.1800gambler.net)
+(US) or [Gambling Therapy](https://www.gamblingtherapy.org) (worldwide).
+
+## License
+
+[MIT](LICENSE) © 2026 Mostafa Hosseini. You may use, copy, change and share this code, including
+for commercial use, as long as the copyright notice and license are kept. It comes with no
+warranty.
