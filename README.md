@@ -59,7 +59,7 @@ You need:
 Then:
 
 ```bash
-git clone https://github.com/<your-username>/roulette.git
+git clone https://github.com/afraprg/roulette.git
 ```
 
 ```bash
